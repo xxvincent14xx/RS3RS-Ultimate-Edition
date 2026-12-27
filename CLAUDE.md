@@ -99,9 +99,9 @@ Sortie : `..\Mods\XboxCampaign\Maps\Alcatraz.rsm`.
   - portes, objets interactifs, barils → `Engine.Note` invisibles (fin de propriétés coupée, `m_StateList` retiré) ;
   - `Base` et `Attached` retirés de tous les acteurs (plantage SetBase/Debase) ; `addpv` remet `Level` aux objets qui l'ont perdu ;
   - collision des static meshes : **corrigée le 28/12** (`PkgTool fixsmcol` sur chaque `.usx` de `..\Mods\XboxCampaign\StaticMeshes`, originaux dans `_avant_fixsmcol`). Dans l'arbre de collision (FStaticMeshCollisionNode : 4 index compacts + FBox), la Xbox écrit « aucun » = 65535, le PC −1 ; sinon plantage dans `UStaticMesh::PointCheck`. Le reste du StaticMesh est identique au PC ;
-  - `PKG_UNLIT=1` : surfaces BSP en PF_Unlit et `bUnlit` sur les StaticMeshActor (l'éclairage précalculé est retiré).
+  - éclairage : **recalculé le 28/12 dans UnrealEd** (`..\system\UnrealEd.exe`, fourni avec le jeu, lancé avec SteamAppId). Construire avec `PKG_UNLIT=0`, puis dans la ligne de commande de l'éditeur : `MAP LOAD FILE="..\Maps\Alcatraz.rsm"`, menu Build → Rebuild Lighting Only (pas la géométrie), `MAP SAVE FILE="..\Maps\Alcatraz.rsm"`. L'éditeur met à NULL les ressources introuvables (sons Xbox…). Vérifié en jeu par l'utilisateur. `PKG_UNLIT=1` (surfaces PF_Unlit + `bUnlit`) reste disponible pour une carte jouable sans passer par l'éditeur ; copie pleine lumière : `..\Mods\XboxCampaign\Maps\Alcatraz_pleinelumiere.rsm`.
 - **Lanceur** : Jouer passe par la DRM Steam, qui fait rouvrir le lanceur par Steam avec le chemin du jeu en argument. Si un lanceur est déjà ouvert, ce second lanceur lance directement le jeu et se ferme (`Main`, R6GoldLauncher.cs). Journal : `launch.log`.
-- **Prochaines étapes, dans l'ordre** : lire `m_StateList` pour garder les portes ; recalculer l'éclairage (UnrealEd) ; images de planification du briefing ; remplaçants R6Gameplay et séquences scriptées ; sons.
+- **Prochaines étapes, dans l'ordre** : lire `m_StateList` pour garder les portes ; images de planification du briefing ; remplaçants R6Gameplay et séquences scriptées ; sons.
 
 ## État précédent (27/12/2026)
 
