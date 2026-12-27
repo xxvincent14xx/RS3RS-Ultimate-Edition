@@ -1,4 +1,5 @@
 ﻿# Convertit la carte Xbox Alcatraz pour le jeu PC. Entree : work\Alcatraz.rsm.fixheader (PkgTool extract + fixheader depuis l'image disque).
+# Prealable : PkgTool fixheader puis fixmodels puis fixsmcol sur chaque paquet .usx Xbox de Mods\XboxCampaign\StaticMeshes.
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path; $tools = Split-Path -Parent $here; $root = Split-Path -Parent (Split-Path -Parent $tools)
 $env:PKG_FORCE = "R6IORotatingDoor,R6InteractiveObject,R6ExplodingBarel"; $env:PKG_BLANK = ""; $env:PKG_UNLIT = "1"
 $s="$here\work"; $m="$root\Mods\XboxCampaign"; $g="$root\system"; $t="$tools\pkgtool\PkgTool.exe"
@@ -11,7 +12,5 @@ Copy-Item "$s\Alcatraz.rsm.fixheader" "$m\Maps\Alcatraz.rsm" -Force
 & $t levelfix "$m\Maps\Alcatraz.rsm"
 & $t fixframes "$m\Maps\Alcatraz.rsm"
 & $t addpv "$m\Maps\Alcatraz.rsm"
-& $t dropprop "$m\Maps\Alcatraz.rsm" "StaticMeshActor" "bCollideActors,bBlockActors,bBlockPlayers"
-& $t setbool "$m\Maps\Alcatraz.rsm" "StaticMeshActor" "bCollideActors,bBlockActors,bBlockPlayers" 0
 & $t setbool "$m\Maps\Alcatraz.rsm" "StaticMeshActor" "bUnlit" 1
 Move-Item "$m\Maps\Alcatraz.rsm" "$m\..\..\Maps\Alcatraz.rsm" -Force

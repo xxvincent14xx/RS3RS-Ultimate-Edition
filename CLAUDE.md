@@ -75,7 +75,7 @@ Sortie : `..\Mods\XboxCampaign\Maps\Alcatraz.rsm`.
 
 ### 2.5 Outils (tools\)
 
-- `pkgtool\PkgTool.cs` : tout le travail binaire. Commandes : fixheader, info, imports, exports, props, tails, tailsof, leveldump, levelfix, modeltail, fixmodels, blank, actorpad, remap, dropprop, fixframes, addpv, striptext, extract, inject. Compiler : `csc /nologo /out:PkgTool.exe PkgTool.cs`.
+- `pkgtool\PkgTool.cs` : tout le travail binaire. Commandes : fixsmcol, smwalk, setbool, fixheader, info, imports, exports, props, tails, tailsof, leveldump, levelfix, modeltail, fixmodels, blank, actorpad, remap, dropprop, fixframes, addpv, striptext, extract, inject. Compiler : `csc /nologo /out:PkgTool.exe PkgTool.cs`.
 - `uetool\UeTool.exe` : décompilation via UELib (`UeTool <paquet> [sortie] [R6RS] [filtre]`, `--scripttext`).
 - `ue-explorer\` : UE Explorer 1.6.2 portable. `vgmstream\`, `extract-xiso.exe`.
 - `dbg\MiniDbg.cs` : mini débogueur (attrape la première violation d'accès : module+offset, registres, pile). Argument : un fichier texte (exe / ligne de commande / dossier).
@@ -98,10 +98,10 @@ Sortie : `..\Mods\XboxCampaign\Maps\Alcatraz.rsm`.
 - **Contournements en place** (`tools\xbox\build_alcatraz.ps1`) :
   - portes, objets interactifs, barils → `Engine.Note` invisibles (fin de propriétés coupée, `m_StateList` retiré) ;
   - `Base` et `Attached` retirés de tous les acteurs (plantage SetBase/Debase) ; `addpv` remet `Level` aux objets qui l'ont perdu ;
-  - collision coupée sur les 1 374 StaticMeshActor (la collision des static meshes Xbox est mal convertie : plantage dans `UStaticMesh::PointCheck`) ;
+  - collision des static meshes : **corrigée le 28/12** (`PkgTool fixsmcol` sur chaque `.usx` de `..\Mods\XboxCampaign\StaticMeshes`, originaux dans `_avant_fixsmcol`). Dans l'arbre de collision (FStaticMeshCollisionNode : 4 index compacts + FBox), la Xbox écrit « aucun » = 65535, le PC −1 ; sinon plantage dans `UStaticMesh::PointCheck`. Le reste du StaticMesh est identique au PC ;
   - `PKG_UNLIT=1` : surfaces BSP en PF_Unlit et `bUnlit` sur les StaticMeshActor (l'éclairage précalculé est retiré).
 - **Lanceur** : Jouer passe par la DRM Steam, qui fait rouvrir le lanceur par Steam avec le chemin du jeu en argument. Si un lanceur est déjà ouvert, ce second lanceur lance directement le jeu et se ferme (`Main`, R6GoldLauncher.cs). Journal : `launch.log`.
-- **Prochaines étapes, dans l'ordre** : collision des static meshes Xbox (format à comparer) ; lire `m_StateList` pour garder les portes ; recalculer l'éclairage (UnrealEd) ; images de planification du briefing ; remplaçants R6Gameplay et séquences scriptées ; sons.
+- **Prochaines étapes, dans l'ordre** : lire `m_StateList` pour garder les portes ; recalculer l'éclairage (UnrealEd) ; images de planification du briefing ; remplaçants R6Gameplay et séquences scriptées ; sons.
 
 ## État précédent (27/12/2026)
 

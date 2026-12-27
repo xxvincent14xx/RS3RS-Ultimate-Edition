@@ -196,6 +196,85 @@ static class PkgTool
                 var rr = outb.ToArray(); Array.Copy(BitConverter.GetBytes(neo), 0, rr, 24, 4); File.WriteAllBytes(a[1], rr);
                 Console.WriteLine("acteurs completes : " + np + " (illisibles " + nerr + ")"); return 0;
             }
+            if (a[0] == "fixsmcol")
+            {   // arbre de collision des StaticMesh : Xbox note "aucun" par 65535 (WORD), le PC par -1 ; PkgTool fixsmcol <fichier>
+                var bb = File.ReadAllBytes(a[1]); var hh = ReadHdr(bb); int ee; var nn = ReadNames(bb, hh, out ee); var ii = ReadImports(bb, hh); var xs = ReadExports(bb, hh);
+                var outb = new List<byte>(bb); int nfix = 0, nval = 0, nerr = 0, nok = 0;
+                foreach (var x in xs)
+                {
+                    if (x.Size <= 0 || x.Cls >= 0 || nn[ii[-x.Cls - 1].ObjectName] != "StaticMesh") continue;
+                    try
+                    {
+                        int end = x.Off + x.Size;
+                        int p = end - PropsTail(bb, nn, x);
+                        p += 41; int ns = ReadIndex(bb, ref p); p += 14 * ns + 25;
+                        int nv = ReadIndex(bb, ref p); p += 24 * nv + 4;
+                        int nc = ReadIndex(bb, ref p); p += 4 * nc + 4;
+                        int na = ReadIndex(bb, ref p); p += 4 * na + 4;
+                        int nuv = ReadIndex(bb, ref p); for (int i = 0; i < nuv; i++) { int k = ReadIndex(bb, ref p); p += 8 * k + 8; }
+                        int ni = ReadIndex(bb, ref p); p += 2 * ni + 4;
+                        int nw = ReadIndex(bb, ref p); p += 2 * nw + 4;
+                        ReadIndex(bb, ref p);                                              // CollisionModel
+                        int nt = ReadIndex(bb, ref p); for (int i = 0; i < nt; i++) { p += 64; for (int f = 0; f < 4; f++) ReadIndex(bb, ref p); }
+                        int nodesAt = p; int nnod = ReadIndex(bb, ref p);
+                        var nodes = new List<byte>(); WriteIndex(nodes, nnod); bool changed = false;
+                        for (int i = 0; i < nnod; i++)
+                        {
+                            for (int f = 0; f < 4; f++) { int v = ReadIndex(bb, ref p); if (v == 65535) { v = -1; changed = true; nval++; } WriteIndex(nodes, v); }
+                            for (int k = 0; k < 25; k++) nodes.Add(bb[p + k]); p += 25;
+                        }
+                        int skip = BitConverter.ToInt32(bb, p);
+                        if (skip <= p || skip > end) throw new Exception("tableau paresseux introuvable");
+                        nok++;
+                        if (!changed) continue;
+                        var o = new List<byte>(); int newOff = outb.Count;
+                        for (int i = x.Off; i < nodesAt; i++) o.Add(bb[i]);
+                        o.AddRange(nodes);
+                        int delta = (nodesAt + nodes.Count) - p;                           // decalage local apres les noeuds
+                        int newSkip = newOff + (skip - x.Off) + delta;
+                        o.AddRange(BitConverter.GetBytes(newSkip));
+                        for (int i = p + 4; i < end; i++) o.Add(bb[i]);
+                        x.Off = newOff; x.Size = o.Count; outb.AddRange(o); nfix++;
+                    }
+                    catch (Exception ex) { nerr++; Console.WriteLine("  " + nn[x.Name] + " : " + ex.Message); }
+                }
+                int neo = outb.Count;
+                foreach (var x in xs) { WriteIndex(outb, x.Cls); WriteIndex(outb, x.Sup); outb.AddRange(BitConverter.GetBytes(x.Outer)); WriteIndex(outb, x.Name); outb.AddRange(BitConverter.GetBytes(x.Flags)); WriteIndex(outb, x.Size); if (x.Size > 0) WriteIndex(outb, x.Off); }
+                var rr = outb.ToArray(); Array.Copy(BitConverter.GetBytes(neo), 0, rr, 24, 4); File.WriteAllBytes(a[1], rr);
+                Console.WriteLine(Path.GetFileName(a[1]) + " : " + nok + " StaticMesh lus, " + nfix + " corriges (" + nval + " valeurs 65535 -> -1), " + nerr + " illisibles");
+                return 0;
+            }
+            if (a[0] == "smwalk")
+            {   // diagnostic : StaticMesh jusqu'a l'arbre kDOP ; PkgTool smwalk <fichier> [max] [nom]
+                var bb = File.ReadAllBytes(a[1]); var hh = ReadHdr(bb); int ee; var nn = ReadNames(bb, hh, out ee); var ii = ReadImports(bb, hh); var xs = ReadExports(bb, hh);
+                int max = a.Length > 2 ? int.Parse(a[2]) : 10, shown = 0;
+                foreach (var x in xs)
+                {
+                    if (x.Size <= 0 || x.Cls >= 0 || nn[ii[-x.Cls - 1].ObjectName] != "StaticMesh") continue;
+                    if (a.Length > 3 && nn[x.Name] != a[3]) continue;
+                    if (shown++ >= max) break;
+                    try
+                    {
+                        int p = x.Off + x.Size - PropsTail(bb, nn, x), end = x.Off + x.Size;
+                        p += 41; int ns = ReadIndex(bb, ref p); p += 14 * ns + 25;
+                        int nv = ReadIndex(bb, ref p); p += 24 * nv + 4;
+                        int nc = ReadIndex(bb, ref p); p += 4 * nc + 4;
+                        int na = ReadIndex(bb, ref p); p += 4 * na + 4;
+                        int nuv = ReadIndex(bb, ref p); for (int i = 0; i < nuv; i++) { int k = ReadIndex(bb, ref p); p += 8 * k + 8; }
+                        int ni = ReadIndex(bb, ref p); p += 2 * ni + 4;
+                        int nw = ReadIndex(bb, ref p); p += 2 * nw + 4;
+                        int cm = ReadIndex(bb, ref p);
+                        int kp = p; int nnod = ReadIndex(bb, ref p);
+                        int lazy = -1; for (int q = p; q < end - 4; q++) { int v = BitConverter.ToInt32(bb, q); if (v > q && v <= end && v >= end - 64) { lazy = q; break; } }
+                        int nraw = lazy > 0 ? ReadIndexAt(bb, lazy + 4) : -1;
+                        Console.WriteLine(nn[x.Name] + " size=" + x.Size + " vert=" + nv + " idx=" + ni + " colModel=" + cm + " kdopNodes=" + nnod + " octets(noeuds+tris)=" + (lazy - p) + " rawTris=" + nraw + " fin=" + (lazy > 0 ? BitConverter.ToString(bb, BitConverter.ToInt32(bb, lazy), end - BitConverter.ToInt32(bb, lazy)) : "?"));
+                        for (int i = 0; i < nnod; i++) { p += 64; for (int f = 0; f < 4; f++) ReadIndex(bb, ref p); }
+                        Console.WriteLine("    apres triangles de collision (" + (lazy - p) + " octets) : " + BitConverter.ToString(bb, p, Math.Min(lazy - p, a.Length > 4 ? int.Parse(a[4]) : 120)));
+                    }
+                    catch (Exception ex) { Console.WriteLine(nn[x.Name] + " : " + ex.Message); }
+                }
+                return 0;
+            }
             if (a[0] == "tails")
             {   // par classe : octets restant apres la liste de proprietes (natif) ; PkgTool tails <fichier>
                 var bb = File.ReadAllBytes(a[1]); var hh = ReadHdr(bb); int ee; var nn = ReadNames(bb, hh, out ee); var ii = ReadImports(bb, hh); var xs = ReadExports(bb, hh);
@@ -391,6 +470,8 @@ static class PkgTool
 
     // PKG_UNLIT=1 : surfaces BSP en PF_Unlit (pleine lumiere) tant que l'eclairage precalcule n'est pas refait
     static bool Unlit { get { return Environment.GetEnvironmentVariable("PKG_UNLIT") == "1"; } }
+
+    static int ReadIndexAt(byte[] b, int p) { return ReadIndex(b, ref p); }
 
     static Hdr ReadHdr(byte[] b)
     {
