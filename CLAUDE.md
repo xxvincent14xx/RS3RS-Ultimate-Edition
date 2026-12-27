@@ -1,0 +1,112 @@
+# RS3RS Ultimate Edition : launcher Rainbow Six 3 Gold + mod « campagne Xbox »
+
+L'utilisateur écrit en français : réponds en français.
+
+Ce dossier vit dans le jeu Steam : `C:\Program Files (x86)\Steam\steamapps\common\Rainbow Six 3 Gold\R6GoldLauncher`.
+Le jeu (Raven Shield 1.60, Steam appid 19830) est dans le dossier parent (`..\system`, `..\Maps`, `..\Mods`…).
+
+## 1. Le launcher (R6GoldLauncher.exe)
+
+Interface WinForms dessinée à la main, dans le style du launcher GHWoR Ultimate Edition. C# 5, compilé avec le csc de .NET Framework 4 :
+
+```powershell
+& "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /codepage:65001 /optimize+ "/win32icon:..\RavenShield.ico" /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /out:R6GoldLauncher.exe R6GoldLauncher.cs LauncherUi.cs Features.cs Discord.cs PadMapper.cs Audio.cs Updates.cs
+```
+
+| Fichier | Rôle |
+|---|---|
+| `R6GoldLauncher.cs` | Réglages du jeu (RavenShield.ini, User.ini, dgVoodoo2), lancement, temps de jeu |
+| `LauncherUi.cs` | Interface : onglets, cartes, plein écran / fenêtre redimensionnable, navigation clavier/manette. `--capture <dossier>` fait des captures de toutes les pages sans rien appliquer |
+| `Features.cs` | Mods, packs de cartes (rvs.go2.rip), Xbox/xemu, galerie de captures, campagne et succès, ReShade/DSOAL/OpenRVS |
+| `PadMapper.cs` | Traducteur manette → clavier/souris (XInput), ordres d'équipe sur View maintenu |
+| `Discord.cs` | Rich Presence (identifiant d'application dans R6GoldLauncher.ini) |
+| `Audio.cs` | Musique du menu (extraite de `..\sounds\Music.SB0` avec vgmstream) et sons d'interface |
+| `Updates.cs` | Vérifie les versions de dgVoodoo2, ReShade, DSOAL, OpenRVS (n'installe rien) |
+
+Steam lance ce launcher à la place du jeu (options de lancement ; l'original est sauvegardé dans `localconfig.vdf.avant-r6launcher`).
+**Conséquence :** `RavenShield.exe` a une DRM Steam : lancé seul, il relance Steam qui ouvre… le launcher. Pour lancer le jeu en direct (tests), définir `SteamAppId=19830` et `SteamGameId=19830` dans l'environnement.
+
+## 2. Le mod « campagne Xbox » (en cours)
+
+But : jouer les cartes et la campagne de la version Xbox de Rainbow Six 3 dans le moteur PC, à partir de l'image disque de l'utilisateur (XISO).
+
+### Où en est-on (27/12/2026)
+
+- **Code Xbox :** `xboxufiles.umd` = 15 paquets de script. Tout se décompile avec UELib (`tools\uetool`). Détail dans `Xbox\LISEZMOI-analyse.txt`.
+- **Décors :** 99 des 145 paquets Xbox (textures, static meshes) se chargent dans le moteur PC après `fixheader`. Animations non converties.
+- **Carte Alcatraz :** convertie par `build_alcatraz.ps1`. Le jeu PC lit l'en-tête, le niveau, la géométrie BSP (éclairage précalculé retiré), les lumières, zones, brushes, points de passage. Voir « Dernier état » plus bas.
+- **Script des missions (R6Gameplay) :** compile avec l'environnement du SDK (voir 2.4), mais il manque 69 éléments propres à la Xbox (enums, structs, variables, fonctions de R6PlayerController, LevelInfo, R6Pawn…) à ajouter en remplaçants. Pas encore fait.
+
+### 2.1 Chaîne de conversion d'une carte
+
+Script : `tools\xbox\build_alcatraz.ps1` (entrée : `tools\xbox\work\Alcatraz.rsm.fixheader`). Étapes, sur une copie de la carte Xbox déjà passée par `fixheader` :
+
+1. `PkgTool fixmodels` : convertit les Model BSP (nœuds +16 octets, ZoneMask <<1, surfaces/polys lightinfo 4→14 octets, StaticMesh −4, zones 16→32 octets, éclairage précalculé remplacé par « 00 00 » et iLightMap = −1).
+2. `PkgTool blank <classes>` : vide les objets script Xbox (R6ACTION_*, R6EVENT_*, R6SB*) → `[None]`, sans pile d'état.
+3. `PkgTool actorpad <nonActeurs> [classesForcées]` : ajoute l'octet natif `00` après les propriétés (tous les acteurs PC l'ont, les Xbox non). Pour les classes forcées (variable `PKG_FORCE`), la fin illisible est coupée puis remplacée par `00`.
+4. `PkgTool remap alcatraz_rules.txt` : redirige les imports des classes absentes du PC (`Pkg.Obj~NewPkg.NewObj`, paquets manquants `Pkg>Engine`). Remplaçants concrets obligatoires (Keypoint, ScriptedAction, R6Hostage… sont abstraits) : `Engine.Note` pour les acteurs, `Gameplay.ACTION_WaitForTimer` pour les objets script, `R6Game.R6MObjNeutralizeTerrorist` pour les objectifs.
+5. `PkgTool levelfix` : retire l'INT en trop après le FURL du Level Xbox.
+6. `PkgTool fixframes` : remet LatentAction à 0 dans les piles d'état (octets parasites côté Xbox).
+7. `PkgTool addpv` : ajoute un `DefaultPhysicsVolume` (absent des cartes Xbox) et le référence depuis LevelInfo et les acteurs.
+
+Sortie : `..\Mods\XboxCampaign\Maps\Alcatraz.rsm`.
+
+### 2.2 Différences de format Xbox → PC (paquets UE2 version 118)
+
+- En-tête : les paquets Xbox licence 19/20 n'ont pas le champ « version moteur » → `fixheader` (table des noms recopiée en fin de fichier). Alcatraz : licence 21.
+- Pile d'état (flag 0x02000000) : Node, StateNode, ProbeMask 8 octets, LatentAction 4 octets (déchets côté Xbox), Offset si Node ≠ 0.
+- Acteurs : PC = 1 octet `00` après le None des propriétés ; Xbox = rien.
+- Level : INT supplémentaire après le FURL côté Xbox.
+- Model : voir `fixmodels` ci-dessus ; zones = ZoneActor, int n + n octets, int m + m octets, 4 octets ; masques Xbox 16 octets, PC 32.
+- `m_StateList` (R6IORotatingDoor, R6InteractiveObject) : tableau de structs que mon lecteur de propriétés ne sait pas encore lire correctement → fin coupée par `actorpad` forcé.
+
+### 2.3 Tester
+
+- `UCC batchexport` **ne sert pas** à valider une carte : même une carte PC d'origine y plante dans `AActor::Serialize` (pointeur global nul dans Engine.dll+0x7C1A3, absent en mode commandlet).
+- Test dans le vrai jeu : `tools\xbox\run_game.ps1` lance `RavenShield.exe INI=XboxCampaign.ini LOG=xbox_test.log EXEC=xbox_open.txt` (avec SteamAppId), lit `..\system\xbox_test.log`, renvoie la pile du plantage et ferme le jeu. `..\system\xbox_open.txt` contient `open Alcatraz.rsm?Game=R6Game.R6NoRules`. Le jeu ignore la carte passée en ligne de commande et `LocalMap` de l'ini.
+- `..\system\XboxCampaign.ini` : copie de RavenShield.ini, chemins PC d'abord puis `..\Mods\XboxCampaign\*`.
+
+### 2.4 SDK et compilation
+
+- `..\R6SDK\env` : environnement du « Raven Shield Unofficial SDK » de .Twi (2010), avec ses propres binaires 1.56. C'est le seul qui compile (`UCC make`) : les .u du jeu PC ont leur ScriptText retiré, et les .u SDK160 (moteur 393) ne se chargent pas dans l'UCC du jeu (412).
+- Sources R6Gameplay Xbox : `..\R6SDK\env\R6Gameplay\Classes`. Erreur actuelle : `R6ScriptedSequence.uc(3) : Unrecognized type 'eExecuteInMode'`.
+- Autre source de code : github.com/FilRip/RainbowSix_RavenShield (sources .uc, archivé).
+- **Ne pas publier** le SDK ni les fichiers extraits du disque Xbox ou du jeu (code et contenus Ubisoft).
+
+### 2.5 Outils (tools\)
+
+- `pkgtool\PkgTool.cs` : tout le travail binaire. Commandes : fixheader, info, imports, exports, props, tails, tailsof, leveldump, levelfix, modeltail, fixmodels, blank, actorpad, remap, dropprop, fixframes, addpv, striptext, extract, inject. Compiler : `csc /nologo /out:PkgTool.exe PkgTool.cs`.
+- `uetool\UeTool.exe` : décompilation via UELib (`UeTool <paquet> [sortie] [R6RS] [filtre]`, `--scripttext`).
+- `ue-explorer\` : UE Explorer 1.6.2 portable. `vgmstream\`, `extract-xiso.exe`.
+- `dbg\MiniDbg.cs` : mini débogueur (attrape la première violation d'accès : module+offset, registres, pile). Argument : un fichier texte (exe / ligne de commande / dossier).
+
+## 3. Prochaines étapes
+
+1. Finir le chargement d'Alcatraz dans le jeu (voir « Dernier état »), puis s'y déplacer (console : `open`, `ghost`/`fly` si dispo).
+2. Lire correctement `m_StateList` et les autres tableaux de structs pour garder portes et objets interactifs.
+3. Remplaçants script pour R6LightBeam, R6LightProjector, R6BlockingVolume, R6RainbowCoverSpot… (paquet de mod plutôt que Engine.Note).
+4. Ajouter les 69 éléments Xbox manquants et compiler R6Gameplay ; puis brancher les séquences scriptées.
+5. Éclairage : recalculer (UnrealEd PC, « Rebuild lighting ») au lieu de le supprimer.
+6. Sons (format Xbox) et animations.
+
+## Dernier état (28/12/2026) : Alcatraz Xbox jouable et visible dans le jeu PC
+
+- **Jalon atteint** : la carte s'affiche et se joue (Solo → Mission personnalisée → Alcatraz → Entraînement). Rendu plat (pleine lumière), pas de scénario.
+- **Lancer la carte** : `..\Maps\Alcatraz.rsm` + `..\Maps\Alcatraz.ini` (fiche de mission copiée d'Oil_Refinery). Passer par le menu Mods ne marche pas : la carte doit être dans `..\Maps`. Les paquets de décors du mod sont ajoutés en fin de `Paths=` dans `..\system\RavenShield.ini` (original : `_sauvegarde_system_u\RavenShield.ini.avant-xbox`).
+- **Fiches de terroristes** : la carte réclame 10 fiches `E3-*.tpt` absentes du PC → créées dans `..\template\` à partir de `MP-Prison.tpt` (copies dans `tools\xbox\template\`). Approximations, pas les fiches Xbox.
+- **Nœuds BSP (corrigé le 28/12)** : le ZoneMask est un tableau d'octets précédé de sa longueur (Xbox 16, PC 32), pas un entier à décaler ; NodeFlags vient juste après ; les 3 INT de fin de nœud (iSection, iFirstVertex, iLightMap) sont dans le même ordre ; iLightMap = −1. Tant que c'était faux : carte entièrement noire + effet « galerie des glaces ».
+- **Contournements en place** (`tools\xbox\build_alcatraz.ps1`) :
+  - portes, objets interactifs, barils → `Engine.Note` invisibles (fin de propriétés coupée, `m_StateList` retiré) ;
+  - `Base` et `Attached` retirés de tous les acteurs (plantage SetBase/Debase) ; `addpv` remet `Level` aux objets qui l'ont perdu ;
+  - collision coupée sur les 1 374 StaticMeshActor (la collision des static meshes Xbox est mal convertie : plantage dans `UStaticMesh::PointCheck`) ;
+  - `PKG_UNLIT=1` : surfaces BSP en PF_Unlit et `bUnlit` sur les StaticMeshActor (l'éclairage précalculé est retiré).
+- **Lanceur** : Jouer passe par la DRM Steam, qui fait rouvrir le lanceur par Steam avec le chemin du jeu en argument. Si un lanceur est déjà ouvert, ce second lanceur lance directement le jeu et se ferme (`Main`, R6GoldLauncher.cs). Journal : `launch.log`.
+- **Prochaines étapes, dans l'ordre** : collision des static meshes Xbox (format à comparer) ; lire `m_StateList` pour garder les portes ; recalculer l'éclairage (UnrealEd) ; images de planification du briefing ; remplaçants R6Gameplay et séquences scriptées ; sons.
+
+## État précédent (27/12/2026)
+
+- **Alcatraz se charge entièrement dans le jeu PC** (`LoadLevel` passe : tous les objets sont lus). Classes « forcées » dans `actorpad` (`PKG_FORCE`) : `R6IORotatingDoor,R6InteractiveObject,R6ExplodingBarel`, plus `dropprop * m_StateList`.
+- Blocage suivant : `InitGameInfo` cherche une classe de jeu vide (`Class None.`). R6 ignore `?Game=` dans l'URL : la classe vient du menu (`R6Console.Master.m_StartGameInfo.m_GameMode`). Il faut donc lancer Alcatraz depuis **Solo → Mission personnalisée**.
+- Pour que ce menu liste Alcatraz : `..\Mods\XboxCampaign.mod` (copie de RavenShield.mod, `m_szCampaignDir=XboxCampaign`, `m_aExtraPaths`), `CurrentMod=XboxCampaign` dans `XboxCampaign.ini`, et `..\Mods\XboxCampaign\Maps\Alcatraz.ini` (description de mission copiée d'Oil_Refinery.ini). Le menu lit `..\maps\` puis `..\Mods\<m_szCampaignDir>\maps\` (`R6Console.uc`, ligne ~1850 des sources FilRip). **Pas encore vérifié** que la carte apparaît dans le menu.
+- La carte Xbox d'origine passée par `fixheader` est à régénérer depuis l'image disque (`PkgTool extract` + `fixheader`) dans `tools\xbox\work\`.
+- Dépôt GitHub cible : github.com/xxvincent14xx/RS3RS-Ultimate-Edition (public). Git for Windows installé le 28/12/2026 ; le dépôt local est ce dossier.

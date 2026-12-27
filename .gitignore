@@ -1,0 +1,21 @@
+# Contenus Ubisoft (jeu PC, disque Xbox, SDK) : jamais dans le dépôt
+/Xbox/
+/audio/
+/vf/
+tools/xbox/template/
+tools/xbox/work/
+*.rsm
+*.fixheader
+
+# dgVoodoo2 : sa licence ne prévoit pas la redistribution
+/dgVoodoo/
+
+# Fichiers personnels et de travail
+_ancien/
+_sauvegarde_system_u/
+/mods/
+R6GoldLauncher.ini
+launch.log
+*_new.exe
+*_test.exe
+discord-logo.png
