@@ -8,8 +8,8 @@ R6Engine.R6DZoneWave~Engine.Note
 R6Engine.R6SBChainActor~Engine.Note
 R6Engine.R6FlipTable~Engine.Note
 R6SFX.R6RainEmitter~Engine.Note
-R6SFX.R6BreakableGlass_52x116~Engine.Note
-R6SFX.R6BreakableGlass_64x64~Engine.Note
+R6SFX.R6BreakableGlass_52x116~R6SFX.R6BreakableGlass_256x128
+R6SFX.R6BreakableGlass_64x64~R6SFX.R6BreakableGlass_256x128
 R6SFX.R6Breakable_Shower~Engine.Note
 R6SFX.R6Breakable_WallBricks~Engine.Note
 R6Engine.R6SBPatch~Gameplay.ACTION_WaitForTimer
@@ -26,3 +26,8 @@ X_Voices_Terro_SpanishSpeaking4>Engine
 R6Game.R6MObjWaitForEvent~R6Gameplay.R6MObjWaitForEvent
 R6Engine.R6Hostage~R6Gameplay.R6XbHostage
 R6Hostage_UKX.R6HCrespo~R6Hostage_UKX.SuitMesh
+# paquets de static meshes Xbox qui portent le nom d'un paquet PC (le PC passe en premier dans Paths et masque les modeles Xbox : vitres 52x116 / 64x64, bouteilles) : copies renommees dans Mods\XboxCampaign\StaticMeshes
+R6ActionObjects>XbR6ActionObjects
+R6SFX_SM>XbR6SFX_SM
+R6SFX_T>XbR6SFX_T
+R6Characters_T>XbR6Characters_T
