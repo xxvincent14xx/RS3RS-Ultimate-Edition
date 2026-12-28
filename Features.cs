@@ -164,10 +164,31 @@ partial class LauncherForm
         fov.Index = -1; fov.Select(ci.ToString());
     }
 
+    // Raven Shield 1.60 ignore CurrentMod et demarre toujours sur RavenShield. La console RS3RSConsole (tools\console,
+    // copiee dans system) active le mod de [RS3RSConsole.RS3RSConsole] StartMod a la premiere image du menu, comme le
+    // bouton « Activer » de Options > Jeu personnalise. Sans le paquet, on garde la console d'origine.
+    void ApplyStartMod(List<string> ini, string keyword)
+    {
+        if (ini == null) return;
+        bool ok = false;
+        try
+        {
+            var src = Path.Combine(BaseDir, "tools", "console", "RS3RSConsole.u");
+            var dst = Path.Combine(Sys, "RS3RSConsole.u");
+            if (File.Exists(src) && (!File.Exists(dst) || new FileInfo(src).Length != new FileInfo(dst).Length || File.GetLastWriteTimeUtc(src) > File.GetLastWriteTimeUtc(dst)))
+                File.Copy(src, dst, true);
+            ok = File.Exists(dst);
+        }
+        catch { }
+        Ini.Set(ini, "Engine.Engine", "PlayerConsole", ok ? "RS3RSConsole.RS3RSConsole" : "R6Game.R6Console");
+        if (ok) Ini.Set(ini, "RS3RSConsole.RS3RSConsole", "StartMod", keyword);
+    }
+
     // Reglages ajoutes, ecrits par Apply()
     void ApplyFeatures(List<string> ini, List<string> profile)
     {
         if (ini != null && modChoice.Value != "") Ini.Set(ini, "Core.System", "CurrentMod", modChoice.Value);
+        if (modChoice.Value != "") ApplyStartMod(ini, modChoice.Value);
         if (profile != null && fov.Value != "")
         {
             var v = fov.Value + ".000000";
