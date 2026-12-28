@@ -13,7 +13,7 @@ $w = "$x\work\sons"; $pc = "$w\pc"; New-Item -ItemType Directory -Force $pc | Ou
 $acteurs = 'Weber', 'Price', 'Loiselle'
 $pkg = "$x\..\pkgtool\PkgTool.exe"
 
-$manque = @("Sounds/$Langue/HD_Stream.LS2") + ($acteurs | ForEach-Object { "Sounds/$Langue/X_Voices_$_.SB2" }) | Where-Object { -not (Test-Path "$w\$($_ -replace '/','\')") }
+$manque = @("Sounds/$Langue/HD_Stream.LS2") + ($acteurs | ForEach-Object { "Sounds/$Langue/X_Voices_$_.SB2" }) + (1..4 | ForEach-Object { "Sounds/X_Voices_Terro_SpanishSpeaking$_.SB2" }) | Where-Object { -not (Test-Path "$w\$($_ -replace '/','\')") }
 if ($manque) { & "$x\..\..\Xbox\xiso-extract.ps1" -Iso $Iso -Out $w -Paths $manque }
 if (-not (Test-Path "$x\work\xboxdynamic\Sounds")) { & "$x\umdx.ps1" -Umd "$x\..\..\Xbox\Alcatraz\System\xboxdynamic.umd" -Out "$x\work\xboxdynamic" }
 
@@ -25,13 +25,19 @@ function Get-SoundIds([string]$uax) {
   }
   $r
 }
-function Get-Key([string]$n) { ($n -replace '^Play_', '' -replace '_', '').ToLowerInvariant() }
+function Get-Key([string]$n) { ($n -replace '^Play_', '' -replace '^\d\d_SpAcc_', '' -replace '_', '').ToLowerInvariant() }
 
 # repliques Xbox par acteur : cle normalisee -> "banque.SB2:id"
 $xb = @{}
 foreach ($a in $acteurs) {
   $xb[$a] = @{}; $ids = Get-SoundIds "$x\work\xboxdynamic\Sounds\X_Voices_$a.uax"
   foreach ($n in $ids.Keys) { $xb[$a][(Get-Key ($n -replace "^Play_$($a)_", 'Play_'))] = "$w\Sounds\$Langue\X_Voices_$a.SB2:$($ids[$n])" }
+}
+# terroristes : 4 voix espagnoles Xbox (X_Voices_Terro_SpanishSpeaking1..4, banques non localisees, 45 sons chacune)
+# pour les 2 voix PC (Voices_Terro_Spanish01/02, 39 sons) ; Spanish1_TerroRunAway <-> 01_SpAcc_TerroRunAway
+foreach ($i in 1..4) {
+  $a = "Terro$i"; $xb[$a] = @{}; $ids = Get-SoundIds "$x\work\xboxdynamic\Sounds\X_Voices_Terro_SpanishSpeaking$i.uax"
+  foreach ($n in $ids.Keys) { $xb[$a][(Get-Key ($n -replace "^Spanish$($i)_", ''))] = "$w\Sounds\X_Voices_Terro_SpanishSpeaking$i.SB2:$($ids[$n])" }
 }
 # noms PC qui different de leur equivalent Xbox (cles normalisees). Le gaz et le fumigene n'ont pas toujours de version
 # Xbox : on prend alors la replique « grenade » la plus proche.
@@ -57,7 +63,8 @@ $alias = @{
 
 # banque PC -> voix Xbox utilisees (la voix du joueur, Chavez, n'existe pas sur le disque : on lui donne celle de Price, toujours la meme)
 $banques = [ordered]@{ 'Voices_3rdPersonRainbow' = $acteurs; 'Voices_Common_3rd' = $acteurs;
-                       'Voices_1rstPersonRainbow' = @('Price'); 'Voices_Common_1rst' = @('Price') }
+                       'Voices_1rstPersonRainbow' = @('Price'); 'Voices_Common_1rst' = @('Price');
+                       'Voices_Terro_Spanish01' = @('Terro1', 'Terro3'); 'Voices_Terro_Spanish02' = @('Terro2', 'Terro4') }
 $faites = @()
 foreach ($bq in $banques.Keys) {
   $ids = Get-SoundIds "$jeu\sounds\$bq.uax"
@@ -68,7 +75,7 @@ foreach ($bq in $banques.Keys) {
     if ($src.Count) { $lignes += "$($ids[$n])|$($src -join '|')" } else { $sans += $n }
   }
   [IO.File]::WriteAllLines($map, $lignes)
-  "${bq} : $($lignes.Count) repliques en francais, restent en anglais : $($sans -join ', ')"
+  "${bq} : $($lignes.Count) repliques Xbox, gardent la voix PC : $($sans -join ', ')"
   & "$x\sbtool\SbTool.exe" merge "$jeu\sounds\int\$bq.SB0" "$pc\$bq.SB0" "$x\..\vgmstream\vgmstream-cli.exe" $map
   $faites += "$bq.SB0"
 }
