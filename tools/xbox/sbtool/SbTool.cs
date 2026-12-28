@@ -234,13 +234,15 @@ class SbTool
                 int z = 0; while (z < 0x28 && e[z] != 0) z++; string en = Encoding.ASCII.GetString(e, 0, z); have.Add(en);
                 if (Sp0Hash(en) != nb) throw new Exception("hachage incoherent pour " + en + " (DLL ou SP0 d'une autre version ?)");
             }
-            foreach (var name in banks)
+            foreach (var name0 in banks)
             {
+                // « nom@0 » : banque non localisee (sounds\ au lieu de sounds\<langue>\)
+                int loc = name0.EndsWith("@0") ? 0 : 1; string name = loc == 0 ? name0.Substring(0, name0.Length - 2) : name0;
                 string nm = name.EndsWith(".SB0", StringComparison.OrdinalIgnoreCase) ? name : name + ".SB0";
                 if (Sp0Hash(nm) != nb) continue;
                 if (have.Contains(nm)) continue;
                 var e = new byte[0x2c]; var s = Encoding.ASCII.GetBytes(nm); if (s.Length >= 0x28) throw new Exception("nom trop long : " + nm);
-                Array.Copy(s, e, s.Length); W(e, 0x28, 1); entries.Add(e); added++;
+                Array.Copy(s, e, s.Length); W(e, 0x28, loc); entries.Add(e); added++;
             }
             outb.AddRange(BitConverter.GetBytes(entries.Count)); foreach (var e in entries) outb.AddRange(e);
             nb++;
