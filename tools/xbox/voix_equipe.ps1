@@ -1,8 +1,8 @@
 # Voix francaises des equipiers (relancable).
 # Le jeu Steam n'a que les voix anglaises (sounds\int) ; le disque Xbox a les voix francaises des equipiers
 # (X_Voices_Weber / Price / Loiselle, sons dans HD_Stream.LS2). Pour chaque banque PC traitee, chaque replique PC
-# qui a son equivalent Xbox (meme nom, a l'acteur pres : Play_TerroDown <-> Play_Weber_TerroDown) joue au hasard
-# l'une des versions francaises des trois equipiers ; les autres gardent leur voix anglaise (SbTool merge).
+# qui a son equivalent Xbox (meme nom a l'acteur pres, Play_TerroDown <-> Play_Weber_TerroDown, ou table $alias) joue au hasard
+# l'une des versions francaises (voix du joueur : toujours Price) ; les autres gardent leur voix anglaise (SbTool merge).
 # Les banques francaises vont dans sounds\frt (dossier de langue du jeu en francais), qui devient un vrai dossier :
 # liens physiques vers les fichiers de sounds\int, sauf les banques remplacees.
 param([string]$Iso = "$env:USERPROFILE\Downloads\Tom Clancy's Rainbow Six 3 (Germany) (En,Fr,De,Es,It)\Tom Clancy's Rainbow Six 3 (Germany) (En,Fr,De,Es,It).iso",
