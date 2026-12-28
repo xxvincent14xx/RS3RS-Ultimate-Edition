@@ -44,12 +44,20 @@ function Init()
 
 function EventTriggered(bool bSuccess)
 {
+	local R6AbstractGameInfo G;
+
 	if(m_bCompleted || m_bFailed || R6MissionObjectiveMgr(m_mgr) == none)
 	{
 		return;
 	}
 	Log("R6MObjWaitForEvent " $ m_szDescriptionInMenu $ " : " $ string(bSuccess));
 	R6MissionObjectiveMgr(m_mgr).SetMissionObjCompleted(self, bSuccess, true);
+	// le PC ne verifie la fin de mission que sur certains evenements (mort, otage secouru...) : on la verifie ici
+	G = R6MissionObjectiveMgr(m_mgr).m_gameInfo;
+	if(G != none && G.CheckEndGame(none, ""))
+	{
+		G.EndGame(none, "");
+	}
 }
 
 defaultproperties
