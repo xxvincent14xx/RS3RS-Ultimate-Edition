@@ -223,14 +223,17 @@ class PadMapper
 
     // Menus : les ecrans de menu du jeu tournent en 640x480 (souris limitee a 640x480).
     // Le menu pause, lui, garde la resolution de jeu : on le suit grace au bouton Start.
-    bool pauseOpen; ushort prevButtons;
+    // pauseClose : apres un choix (A ou B) dans le menu pause, on reste en mode menu 4 s, au cas ou une fenetre de confirmation
+    // s'ouvre (« Quitter ? ») ; on repasse en mode jeu des que le stick gauche ou une gachette sert, ou au bout du delai.
+    bool pauseOpen; int pauseClose; ushort prevButtons;
     // View maintenu = ordres aux equipes ; un appui court sur View seul ouvre la carte
     bool viewCombo; int viewDownAt, mapTap;
     // LT : zoom (voir Tick)
     bool ltDown; int ltDownAt, zoomTap;
     bool InMenu()
     {
-        RECT r; if (GetClipCursor(out r) && r.r - r.l == 640 && r.b - r.t == 480) { pauseOpen = false; return true; }
+        RECT r; if (GetClipCursor(out r) && r.r - r.l == 640 && r.b - r.t == 480) { pauseOpen = false; pauseClose = 0; return true; }
+        if (pauseOpen && pauseClose != 0 && Environment.TickCount - pauseClose > 0) { pauseOpen = false; pauseClose = 0; }
         return pauseOpen;
     }
 
@@ -239,7 +242,8 @@ class PadMapper
         if (!GameInFront()) { ReleaseAll(); accX = accY = 0; return; }
         ushort b = g.wButtons;
         ushort pressed = (ushort)(b & ~prevButtons), released = (ushort)(~b & prevButtons); prevButtons = b;
-        if ((pressed & START) != 0) pauseOpen = !pauseOpen;
+        if ((pressed & START) != 0) { pauseOpen = !pauseOpen; pauseClose = 0; }
+        if (pauseOpen && pauseClose != 0 && (Math.Abs((int)g.sThumbLX) > 16000 || Math.Abs((int)g.sThumbLY) > 16000 || g.bLeftTrigger > 60)) { pauseOpen = false; pauseClose = 0; }
         bool menu = InMenu();
 
         // couche « ordres » : View maintenu en partie
@@ -265,7 +269,7 @@ class PadMapper
             Press("Action", false); Press("LowerPosture", false);
             Press("MenuClick", (b & BTN_A) != 0 || g.bRightTrigger > 60);
             Press("MenuBack", (b & BTN_B) != 0);
-            if ((pressed & (BTN_A | BTN_B)) != 0) pauseOpen = false; // un choix ferme en general le menu pause
+            if ((pressed & (BTN_A | BTN_B)) != 0 && pauseOpen) pauseClose = Environment.TickCount + 4000; // un choix ferme en general le menu pause (voir pauseClose)
             Press("PrimaryFire", false);
         }
         else

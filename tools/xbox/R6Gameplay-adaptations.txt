@@ -75,3 +75,7 @@ Voix (29/12)
   R6EventScript.PostBeginPlay : QueueBanks de chaque R6EVENT_Voice (journal "[XbVoix] banque demandee").
   En pratique les banques des sons references par la carte sont deja demandees par le moteur au chargement
   (type Map) ; ce qui bloquait etait le dossier de langue (sounds\frt absent, voir CLAUDE.md).
+
+Couloirs scriptes (29/12)
+  R6ScriptedSequence : TagZoneTerrorists(m_PawnTag) au declenchement donne le Tag de la zone (recopie de m_PawnTag Xbox par
+  PkgTool copyname) aux terroristes vivants qu'elle a crees ; journal "[XbSeq] <sequence> declenchee par ... pion=...".

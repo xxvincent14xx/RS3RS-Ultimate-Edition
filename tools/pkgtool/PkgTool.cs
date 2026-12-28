@@ -153,6 +153,45 @@ static class PkgTool
                 }
                 File.WriteAllBytes(a[1], bb); Console.WriteLine("LatentAction remis a zero : " + nf); return 0;
             }
+            if (a[0] == "copyname")
+            {   // recopie sur place une propriete « nom » dans une autre de meme taille :
+                //   PkgTool copyname <fichier> <Classe> <Source> <Cible> [<fichierSource>]
+                // Avec <fichierSource>, la valeur est lue dans l'objet de meme nom de cet autre paquet (ex. carte Xbox d'origine,
+                // quand l'editeur a perdu la propriete). Zones d'apparition Xbox : m_PawnTag, inconnu du PC, recopie dans Tag
+                // pour que le script retrouve le terroriste de la zone.
+                var bb = File.ReadAllBytes(a[1]); var hh = ReadHdr(bb); int ee; var nn = ReadNames(bb, hh, out ee); var ii = ReadImports(bb, hh); var xs = ReadExports(bb, hh);
+                var sb = a.Length > 5 ? File.ReadAllBytes(a[5]) : bb; var sh = ReadHdr(sb); var sn = a.Length > 5 ? ReadNames(sb, sh, out ee) : nn;
+                var si = a.Length > 5 ? ReadImports(sb, sh) : ii; var sx = a.Length > 5 ? ReadExports(sb, sh) : xs;
+                Func<byte[], List<string>, Exp, string, int[]> find = (b, names, x, prop) =>
+                {   // position et taille des donnees de la propriete, ou null
+                    int p = x.Off, end = x.Off + x.Size;
+                    if ((x.Flags & 0x02000000) != 0) { int node = ReadIndex(b, ref p); ReadIndex(b, ref p); p += 12; if (node != 0) ReadIndex(b, ref p); }
+                    while (p < end)
+                    {
+                        int ni = ReadIndex(b, ref p); if (ni < 0 || ni >= names.Count || names[ni] == "None") break;
+                        var t = ReadTag(b, names, names[ni], ref p, end); if (t == null) break;
+                        if (names[ni] == prop) return new[] { t.Data, p - t.Data };
+                    }
+                    return null;
+                };
+                var val = new Dictionary<string, string>();
+                foreach (var x in sx)
+                {
+                    if (x.Size <= 0 || x.Cls >= 0 || !sn[si[-x.Cls - 1].ObjectName].Equals(a[2], StringComparison.OrdinalIgnoreCase)) continue;
+                    var r = find(sb, sn, x, a[3]); if (r != null) val[sn[x.Name]] = sn[ReadIndexAt(sb, r[0])];
+                }
+                int nc = 0, nk = 0;
+                foreach (var x in xs)
+                {
+                    string v; if (x.Size <= 0 || x.Cls >= 0 || !val.TryGetValue(nn[x.Name], out v)) continue;
+                    var r = find(bb, nn, x, a[4]); int idx = nn.IndexOf(v);
+                    var enc = new List<byte>(); if (idx >= 0) WriteIndex(enc, idx);
+                    if (r == null || idx < 0 || enc.Count != r[1]) { Console.WriteLine("  " + nn[x.Name] + " : " + v + " non ecrit" + (idx < 0 ? " (nom absent)" : "")); nk++; continue; }
+                    enc.CopyTo(bb, r[0]); nc++;
+                }
+                File.WriteAllBytes(a[1], bb);
+                Console.WriteLine(a[3] + " -> " + a[4] + " : " + nc + " objets " + a[2] + (nk > 0 ? ", " + nk + " ignores" : "")); return 0;
+            }
             if (a[0] == "dropprop")
             {   // retire des proprietes : PkgTool dropprop <fichier> <Classe|*> <Prop1,Prop2>
                 var bb = File.ReadAllBytes(a[1]); var hh = ReadHdr(bb); int ee; var nn = ReadNames(bb, hh, out ee); var ii = ReadImports(bb, hh); var xs = ReadExports(bb, hh);
