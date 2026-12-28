@@ -161,11 +161,7 @@ static class PkgTool
                     {
                         int st = p; int ni = ReadIndex(bb, ref p); if (ni < 0 || ni >= nn.Count) break;
                         if (nn[ni] == "None") { for (int i = st; i < end; i++) d.Add(bb[i]); ok = true; break; }
-                        byte info = bb[p++]; int type = info & 0x0F, sc = (info >> 4) & 7; bool arr = (info & 0x80) != 0;
-                        if (type == 10) ReadIndex(bb, ref p);
-                        int size; switch (sc) { case 0: size = 1; break; case 1: size = 2; break; case 2: size = 4; break; case 3: size = 12; break; case 4: size = 16; break; case 5: size = bb[p++]; break; case 6: size = BitConverter.ToUInt16(bb, p); p += 2; break; default: size = BitConverter.ToInt32(bb, p); p += 4; break; }
-                        if (arr && type != 3) { byte b0 = bb[p++]; if ((b0 & 0x80) != 0) { if ((b0 & 0xC0) == 0x80) p += 1; else p += 3; } }
-                        if (type == 3) size = 0; p += size;
+                        if (ReadTag(bb, nn, nn[ni], ref p, end) == null) break;
                         if (drop.Contains(nn[ni])) { changed = true; nd++; continue; }
                         for (int i = st; i < p; i++) d.Add(bb[i]);
                     }
@@ -306,13 +302,10 @@ static class PkgTool
                     {
                         int start = p; int ni = ReadIndex(bb, ref p); string pn = nn[ni];
                         if (pn == "None") { Console.WriteLine("@" + (start - x.Off) + " None ; reste apres None = " + (end - p) + " octets : " + BitConverter.ToString(bb, p, Math.Min(end - p, 64))); break; }
-                        byte info = bb[p++]; int type = info & 0x0F, sc = (info >> 4) & 7; bool arr = (info & 0x80) != 0;
-                        string sn = ""; if (type == 10) sn = nn[ReadIndex(bb, ref p)];
-                        int size; switch (sc) { case 0: size = 1; break; case 1: size = 2; break; case 2: size = 4; break; case 3: size = 12; break; case 4: size = 16; break; case 5: size = bb[p++]; break; case 6: size = BitConverter.ToUInt16(bb, p); p += 2; break; default: size = BitConverter.ToInt32(bb, p); p += 4; break; }
-                        int ai = 0; if (arr && type != 3) { byte b0 = bb[p++]; if ((b0 & 0x80) == 0) ai = b0; else if ((b0 & 0xC0) == 0x80) { ai = ((b0 & 0x7F) << 8) | bb[p++]; } else { ai = ((b0 & 0x3F) << 24) | (bb[p] << 16) | (bb[p + 1] << 8) | bb[p + 2]; p += 3; } }
-                        if (type == 3) size = 0;
-                        Console.WriteLine("@" + (start - x.Off) + " " + pn + (ai > 0 ? "[" + ai + "]" : "") + " type=" + type + (sn != "" ? "(" + sn + ")" : "") + " size=" + size + (type == 3 ? " val=" + (arr ? 1 : 0) : "") + " data=" + BitConverter.ToString(bb, p, Math.Min(size, 16)));
-                        p += size;
+                        var t = ReadTag(bb, nn, pn, ref p, end);
+                        if (t == null) { Console.WriteLine("@" + (start - x.Off) + " " + pn + " : illisible"); break; }
+                        int real = p - t.Data;
+                        Console.WriteLine("@" + (start - x.Off) + " " + pn + (t.Type != 3 && t.ArrayIndex > 0 ? "[" + t.ArrayIndex + "]" : "") + " type=" + t.Type + (t.StructName != "" ? "(" + t.StructName + ")" : "") + " size=" + t.DeclSize + (real != t.DeclSize ? " (reelle " + real + ")" : "") + (t.Type == 3 ? " val=" + t.ArrayIndex : "") + " data=" + BitConverter.ToString(bb, t.Data, Math.Min(real, 16)));
                     }
                     break;
                 }
@@ -351,24 +344,52 @@ static class PkgTool
         Console.WriteLine("commande inconnue"); return 2;
     }
 
+    // Tableaux de structs (R6InteractiveObject et sous-classes) : chaque element est une liste de proprietes balisees
+    // terminee par None. La taille annoncee dans la balise est fausse (trop courte des qu'un element reference un objet),
+    // sur Xbox comme dans les cartes PC d'origine ; le moteur lit ces tableaux element par element. On fait pareil.
+    static readonly HashSet<string> StructArrays = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "m_StateList", "RandomMeshes", "RandomSkins", "ActorList" };
+
+    class Tag { public int Type, DeclSize, Data; public string StructName = "", Name; public int ArrayIndex; }
+
+    // lit une balise (p juste apres l'index du nom) et place p apres sa valeur ; -1 en cas d'echec
+    static Tag ReadTag(byte[] bb, List<string> nn, string name, ref int p, int end)
+    {
+        var t = new Tag { Name = name };
+        byte info = bb[p++]; t.Type = info & 0x0F; int sc = (info >> 4) & 7; bool arr = (info & 0x80) != 0;
+        if (t.Type == 10) t.StructName = nn[ReadIndex(bb, ref p)];
+        int size; switch (sc) { case 0: size = 1; break; case 1: size = 2; break; case 2: size = 4; break; case 3: size = 12; break; case 4: size = 16; break; case 5: size = bb[p++]; break; case 6: size = BitConverter.ToUInt16(bb, p); p += 2; break; default: size = BitConverter.ToInt32(bb, p); p += 4; break; }
+        if (arr && t.Type != 3) { byte b0 = bb[p++]; if ((b0 & 0x80) == 0) t.ArrayIndex = b0; else if ((b0 & 0xC0) == 0x80) { t.ArrayIndex = ((b0 & 0x7F) << 8) | bb[p++]; } else { t.ArrayIndex = ((b0 & 0x3F) << 24) | (bb[p] << 16) | (bb[p + 1] << 8) | bb[p + 2]; p += 3; } }
+        if (t.Type == 3) { size = 0; t.ArrayIndex = arr ? 1 : 0; }
+        t.DeclSize = size; t.Data = p;
+        if (t.Type == 9 && StructArrays.Contains(name))
+        {
+            int n = ReadIndex(bb, ref p);
+            for (int k = 0; k < n; k++) { p = SkipTaggedList(bb, nn, p, end); if (p < 0) return null; }
+        }
+        else p += size;
+        return p <= end ? t : null;
+    }
+
+    // saute une liste de proprietes balisees jusqu'a None inclus ; renvoie la position suivante ou -1
+    static int SkipTaggedList(byte[] bb, List<string> nn, int p, int end)
+    {
+        while (p < end)
+        {
+            int ni = ReadIndex(bb, ref p); if (ni < 0 || ni >= nn.Count) return -1;
+            if (nn[ni] == "None") return p;
+            if (ReadTag(bb, nn, nn[ni], ref p, end) == null) return -1;
+        }
+        return -1;
+    }
+
     // octets restant apres "None" (-1 si la liste deborde) ; retourne aussi la position de fin des proprietes
     static int PropsTail(byte[] bb, List<string> nn, Exp x) { int pe; return PropsTail(bb, nn, x, out pe); }
     static int PropsTail(byte[] bb, List<string> nn, Exp x, out int propEnd)
     {
         int p = x.Off, end = x.Off + x.Size; propEnd = -1;
         if ((x.Flags & 0x02000000) != 0) { int node = ReadIndex(bb, ref p); ReadIndex(bb, ref p); p += 12; if (node != 0) ReadIndex(bb, ref p); }
-        while (p < end)
-        {
-            int ni = ReadIndex(bb, ref p); if (ni < 0 || ni >= nn.Count) return -1;
-            if (nn[ni] == "None") { propEnd = p; return end - p; }
-            byte info = bb[p++]; int type = info & 0x0F, sc = (info >> 4) & 7; bool arr = (info & 0x80) != 0;
-            if (type == 10) ReadIndex(bb, ref p);
-            int size; switch (sc) { case 0: size = 1; break; case 1: size = 2; break; case 2: size = 4; break; case 3: size = 12; break; case 4: size = 16; break; case 5: size = bb[p++]; break; case 6: size = BitConverter.ToUInt16(bb, p); p += 2; break; default: size = BitConverter.ToInt32(bb, p); p += 4; break; }
-            if (arr && type != 3) { byte b0 = bb[p++]; if ((b0 & 0x80) != 0) { if ((b0 & 0xC0) == 0x80) p += 1; else p += 3; } }
-            if (type == 3) size = 0;
-            p += size;
-        }
-        return -1;
+        p = SkipTaggedList(bb, nn, p, end); if (p < 0) return -1;
+        propEnd = p; return end - p;
     }
 
     // Les cartes PC ont un DefaultPhysicsVolume reference par LevelInfo.PhysicsVolume ; sans lui le moteur PC en cree un
@@ -409,9 +430,7 @@ static class PkgTool
             int pe; int t = PropsTail(b, names, x, out pe); if (t < 0) continue;
             // deja present ?
             bool has = false, hasLevel = false; { int p = x.Off; int node = ReadIndex(b, ref p); ReadIndex(b, ref p); p += 12; if (node != 0) ReadIndex(b, ref p);
-                while (p < pe - 1) { int ni = ReadIndex(b, ref p); if (names[ni] == "Level") hasLevel = true; if (names[ni] == "PhysicsVolume") { has = true; } byte info = b[p++]; int type = info & 15, sc = (info >> 4) & 7; bool arr = (info & 0x80) != 0; if (type == 10) ReadIndex(b, ref p);
-                    int size; switch (sc) { case 0: size = 1; break; case 1: size = 2; break; case 2: size = 4; break; case 3: size = 12; break; case 4: size = 16; break; case 5: size = b[p++]; break; case 6: size = BitConverter.ToUInt16(b, p); p += 2; break; default: size = BitConverter.ToInt32(b, p); p += 4; break; }
-                    if (arr && type != 3) { byte b0 = b[p++]; if ((b0 & 0x80) != 0) { if ((b0 & 0xC0) == 0x80) p += 1; else p += 3; } } if (type == 3) size = 0; p += size; } }
+                while (p < pe - 1) { int ni = ReadIndex(b, ref p); if (names[ni] == "Level") hasLevel = true; if (names[ni] == "PhysicsVolume") { has = true; } if (ReadTag(b, names, names[ni], ref p, pe) == null) break; } }
             if (has && hasLevel) continue;
             int q = pe - 1; var nd = new List<byte>(); int src = x.Off; byte[] srcb = b;
             for (int i = x.Off; i < q; i++) nd.Add(b[i]);

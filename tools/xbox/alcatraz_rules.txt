@@ -48,6 +48,3 @@ X_Voices_Terro_SpanishSpeaking3>Engine
 X_Voices_Terro_SpanishSpeaking4>Engine
 R6Game.R6MObjWaitForEvent~R6Game.R6MObjNeutralizeTerrorist
 R6Engine.R6Hostage~Engine.Note
-R6Engine.R6IORotatingDoor~Engine.Note
-R6Engine.R6InteractiveObject~Engine.Note
-R6Engine.R6ExplodingBarel~Engine.Note

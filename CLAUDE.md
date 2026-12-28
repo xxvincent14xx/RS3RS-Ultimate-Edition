@@ -43,7 +43,7 @@ Script : `tools\xbox\build_alcatraz.ps1` (entrée : `tools\xbox\work\Alcatraz.rs
 
 1. `PkgTool fixmodels` : convertit les Model BSP (nœuds +16 octets, ZoneMask <<1, surfaces/polys lightinfo 4→14 octets, StaticMesh −4, zones 16→32 octets, éclairage précalculé remplacé par « 00 00 » et iLightMap = −1).
 2. `PkgTool blank <classes>` : vide les objets script Xbox (R6ACTION_*, R6EVENT_*, R6SB*) → `[None]`, sans pile d'état.
-3. `PkgTool actorpad <nonActeurs> [classesForcées]` : ajoute l'octet natif `00` après les propriétés (tous les acteurs PC l'ont, les Xbox non). Pour les classes forcées (variable `PKG_FORCE`), la fin illisible est coupée puis remplacée par `00`.
+3. `PkgTool actorpad <nonActeurs> [classesForcées]` : ajoute l'octet natif `00` après les propriétés (tous les acteurs PC l'ont, les Xbox non). Pour les classes forcées (variable `PKG_FORCE`, vide aujourd'hui), la fin illisible est coupée puis remplacée par `00`.
 4. `PkgTool remap alcatraz_rules.txt` : redirige les imports des classes absentes du PC (`Pkg.Obj~NewPkg.NewObj`, paquets manquants `Pkg>Engine`). Remplaçants concrets obligatoires (Keypoint, ScriptedAction, R6Hostage… sont abstraits) : `Engine.Note` pour les acteurs, `Gameplay.ACTION_WaitForTimer` pour les objets script, `R6Game.R6MObjNeutralizeTerrorist` pour les objectifs.
 5. `PkgTool levelfix` : retire l'INT en trop après le FURL du Level Xbox.
 6. `PkgTool fixframes` : remet LatentAction à 0 dans les piles d'état (octets parasites côté Xbox).
@@ -58,7 +58,7 @@ Sortie : `..\Mods\XboxCampaign\Maps\Alcatraz.rsm`.
 - Acteurs : PC = 1 octet `00` après le None des propriétés ; Xbox = rien.
 - Level : INT supplémentaire après le FURL côté Xbox.
 - Model : voir `fixmodels` ci-dessus ; zones = ZoneActor, int n + n octets, int m + m octets, 4 octets ; masques Xbox 16 octets, PC 32.
-- `m_StateList` (R6IORotatingDoor, R6InteractiveObject) : tableau de structs que mon lecteur de propriétés ne sait pas encore lire correctement → fin coupée par `actorpad` forcé.
+- Tableaux de structs (`m_StateList`, `RandomMeshes`, `RandomSkins`, `ActorList` de R6InteractiveObject et sous-classes) : chaque élément est une liste de propriétés balisées terminée par None. La taille annoncée dans la balise est fausse (trop courte dès qu'un élément référence un objet), **sur Xbox comme dans les cartes PC d'origine** ; le moteur lit élément par élément. PkgTool fait pareil (`ReadTag` / `SkipTaggedList`, liste `StructArrays`) : à compléter si un autre tableau de structs apparaît.
 
 ### 2.3 Tester
 
@@ -83,7 +83,7 @@ Sortie : `..\Mods\XboxCampaign\Maps\Alcatraz.rsm`.
 ## 3. Prochaines étapes
 
 1. Finir le chargement d'Alcatraz dans le jeu (voir « Dernier état »), puis s'y déplacer (console : `open`, `ghost`/`fly` si dispo).
-2. Lire correctement `m_StateList` et les autres tableaux de structs pour garder portes et objets interactifs.
+2. ~~Lire correctement `m_StateList` pour garder portes et objets interactifs~~ : fait le 28/12.
 3. Remplaçants script pour R6LightBeam, R6LightProjector, R6BlockingVolume, R6RainbowCoverSpot… (paquet de mod plutôt que Engine.Note).
 4. Ajouter les 69 éléments Xbox manquants et compiler R6Gameplay ; puis brancher les séquences scriptées.
 5. Éclairage : recalculer (UnrealEd PC, « Rebuild lighting ») au lieu de le supprimer.
@@ -96,7 +96,7 @@ Sortie : `..\Mods\XboxCampaign\Maps\Alcatraz.rsm`.
 - **Fiches de terroristes** : la carte réclame 10 fiches `E3-*.tpt` absentes du PC → créées dans `..\template\` à partir de `MP-Prison.tpt` (copies dans `tools\xbox\template\`). Approximations, pas les fiches Xbox.
 - **Nœuds BSP (corrigé le 28/12)** : le ZoneMask est un tableau d'octets précédé de sa longueur (Xbox 16, PC 32), pas un entier à décaler ; NodeFlags vient juste après ; les 3 INT de fin de nœud (iSection, iFirstVertex, iLightMap) sont dans le même ordre ; iLightMap = −1. Tant que c'était faux : carte entièrement noire + effet « galerie des glaces ».
 - **Contournements en place** (`tools\xbox\build_alcatraz.ps1`) :
-  - portes, objets interactifs, barils → `Engine.Note` invisibles (fin de propriétés coupée, `m_StateList` retiré) ;
+  - portes, objets interactifs, barils : **gardés avec leurs vraies classes depuis le 28/12** (43 R6IORotatingDoor, 108 R6InteractiveObject, 4 R6ExplodingBarel ; `PKG_FORCE` vide, plus de `dropprop m_StateList` ni de remap vers `Engine.Note`). Vérifié en jeu par l'utilisateur : les portes s'affichent et s'ouvrent. Ancienne carte sans portes : `..\Mods\XboxCampaign\Maps\Alcatraz_eclairee_sansportes.rsm` ;
   - `Base` et `Attached` retirés de tous les acteurs (plantage SetBase/Debase) ; `addpv` remet `Level` aux objets qui l'ont perdu ;
   - collision des static meshes : **corrigée le 28/12** (`PkgTool fixsmcol` sur chaque `.usx` de `..\Mods\XboxCampaign\StaticMeshes`, originaux dans `_avant_fixsmcol`). Dans l'arbre de collision (FStaticMeshCollisionNode : 4 index compacts + FBox), la Xbox écrit « aucun » = 65535, le PC −1 ; sinon plantage dans `UStaticMesh::PointCheck`. Le reste du StaticMesh est identique au PC ;
   - éclairage : **recalculé le 28/12 dans UnrealEd** (`..\system\UnrealEd.exe`, fourni avec le jeu, lancé avec SteamAppId). Construire avec `PKG_UNLIT=0`, puis dans la ligne de commande de l'éditeur : `MAP LOAD FILE="..\Maps\Alcatraz.rsm"`, menu Build → Rebuild Lighting Only (pas la géométrie), `MAP SAVE FILE="..\Maps\Alcatraz.rsm"`. L'éditeur met à NULL les ressources introuvables (sons Xbox…). Vérifié en jeu par l'utilisateur. `PKG_UNLIT=1` (surfaces PF_Unlit + `bUnlit`) reste disponible pour une carte jouable sans passer par l'éditeur ; copie pleine lumière : `..\Mods\XboxCampaign\Maps\Alcatraz_pleinelumiere.rsm`.
@@ -104,7 +104,8 @@ Sortie : `..\Mods\XboxCampaign\Maps\Alcatraz.rsm`.
 - **Vidéo du briefing (28/12)** : `..\Videos\<m_MapName>.bik`, 438×230, lue à sa taille réelle. `tools\xbox\video_alcatraz.ps1` la fabrique depuis `Videos/Alcatraz_Intro.bik` du disque Xbox (640×480 à bandes noires, 20 pistes son = 5 langues × 4) avec RAD Video Tools (`radvideo64 binkc … /Bink1Old /BinkAudio1Deprecated` : le binkw32 du jeu ne lit que l'ancien Bink 1 `BIKi`). Français supposé = pistes 4 + 5.
 - **Menu « Campagne Xbox » (28/12)** : pas d'onglet possible sans recompiler `R6Menu.u`, donc via le système de mods. `..\Mods\XboxCampaign.mod` a `m_szCampaignIniFile=XboxCampaign` ; la campagne est `..\Mods\XboxCampaign\Maps\XboxCampaign.ini` (`missions=Alcatraz`, équipiers de la campagne PC ; copie `tools\xbox\XboxCampaign_campagne.ini`). Nom du mod « Campagne Xbox » dans `R6Mod.frt` (system **et** `vf\`) et `R6Mod.int` (ANSI, pas UTF-16). En jeu : Options → Mods → Campagne Xbox, puis Campagne → **Nouvelle campagne** (vérifié par l'utilisateur : mission 1 = Alcatraz). Une sauvegarde de campagne (`Save\campaigns\*.cmp`) garde le nom de sa campagne (`RavenShieldCampaign`…) et la recharge quel que soit le mod. L'option de démarrage `MOD=XboxCampaign` (chaîne présente dans Engine.dll) n'active **pas** le mod ; le jeu repart toujours sur RavenShield. Image de présélection : `P_Alcatraz` refaite en 230×128 dans le coin haut gauche de la texture 512×128 (`m_RMissionOverview=(X=0,Y=0,W=230,H=128)`), original dans `Mods\XboxCampaign\_avant_fixsmcol\RS3Menus.utx.avant-apercu`. La liste des mods est dans `R6MenuOptionsTab` ; `GetCampaignNameFromParam` des sources FilRip n'existe pas dans les binaires 1.60.
 - **Lanceur** : Jouer passe par la DRM Steam, qui fait rouvrir le lanceur par Steam avec le chemin du jeu en argument. Si un lanceur est déjà ouvert, ce second lanceur lance directement le jeu et se ferme (`Main`, R6GoldLauncher.cs). Journal : `launch.log`.
-- **Prochaines étapes, dans l'ordre** : lire `m_StateList` pour garder les portes ; remplaçants R6Gameplay et séquences scriptées ; sons.
+- **Reconstruire la carte** : `tools\xbox\work\Alcatraz.rsm.fixheader` = copie de `Xbox\Alcatraz\Maps\Alcatraz.rsm` passée par `PkgTool fixheader` ; puis `build_alcatraz.ps1` (sortie directe dans `..\Maps`), puis l'éclairage dans UnrealEd (ci-dessus). UnrealEd se pilote à la souris normale ; le jeu, lui, lit la souris en DirectInput : seuls des mouvements relatifs (`mouse_event`) et des touches en scancode (`SendInput`) l'atteignent. Test auto (`run_game.ps1`) : si Steam n'est pas lancé, la DRM ouvre le lanceur au lieu du jeu ; le plantage `Class None` dans `InitGameInfo` est normal (carte chargée, pas de mode de jeu sans le menu). La console (`viewclass`) a fermé le jeu une fois : à éviter pour tester.
+- **Prochaines étapes, dans l'ordre** : remplaçants R6Gameplay et séquences scriptées (terroristes, objectifs, dialogues) ; sons ; modèles Xbox manquants (`R6SFX_SM.Other.ChimicalBottle_*`, vitres `R6ActionObjects.Breakable_Glass.*`).
 
 ## État précédent (27/12/2026)
 
