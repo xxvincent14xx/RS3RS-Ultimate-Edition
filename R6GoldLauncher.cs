@@ -468,10 +468,13 @@ partial class LauncherForm : Form
                 File.Copy(Path.Combine(DgvSource, "D3D8.dll"), d3d8, true);
                 var c = Ini.Load(Path.Combine(DgvSource, "dgVoodoo.conf"), Encoding.ASCII);
                 Ini.Set(c, "General", "OutputAPI", "bestavailable");
-                Ini.Set(c, "General", "FullScreenMode", "true");
                 Ini.Set(c, "General", "ScalingMode", "stretched_ar");
-                // plein ecran simule (fenetre sans bordure) : en plein ecran exclusif, la touche Windows ou Alt+Tab fait planter dgVoodoo (D3D8.dll, 0xC0000005)
-                Ini.Set(c, "GeneralExt", "FullscreenAttributes", "fake");
+                // Fenetre sans bordure a la taille de l'ecran (dgVoodoo force le mode fenetre, l'image est mise a l'echelle dedans) :
+                // en plein ecran exclusif, la touche Windows ou Alt+Tab fait planter D3D8.dll ; en plein ecran simule ("fake"),
+                // Windows redimensionne la fenetre au retour et le jeu enchaine les changements de resolution jusqu'au plantage.
+                Ini.Set(c, "General", "FullScreenMode", "false");
+                Ini.Set(c, "GeneralExt", "WindowedAttributes", "borderless,fullscreensize");
+                Ini.Set(c, "GeneralExt", "FullscreenAttributes", "");
                 Ini.Set(c, "General", "Brightness", bright.Value.ToString());
                 Ini.Set(c, "GeneralExt", "Resampling", resample.Value);
                 Ini.Set(c, "GeneralExt", "FPSLimit", fps.Value);
