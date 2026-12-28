@@ -470,6 +470,8 @@ partial class LauncherForm : Form
                 Ini.Set(c, "General", "OutputAPI", "bestavailable");
                 Ini.Set(c, "General", "FullScreenMode", "true");
                 Ini.Set(c, "General", "ScalingMode", "stretched_ar");
+                // plein ecran simule (fenetre sans bordure) : en plein ecran exclusif, la touche Windows ou Alt+Tab fait planter dgVoodoo (D3D8.dll, 0xC0000005)
+                Ini.Set(c, "GeneralExt", "FullscreenAttributes", "fake");
                 Ini.Set(c, "General", "Brightness", bright.Value.ToString());
                 Ini.Set(c, "GeneralExt", "Resampling", resample.Value);
                 Ini.Set(c, "GeneralExt", "FPSLimit", fps.Value);
