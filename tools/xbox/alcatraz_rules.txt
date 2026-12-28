@@ -4,7 +4,7 @@ Engine.R6LightBeam~Engine.Note
 Engine.R6LightProjector~Engine.Note
 Engine.R6HeatShimmer~Engine.Note
 R6Engine.R6SBPatchActor~Engine.Note
-R6Engine.R6DZoneWave~Engine.Note
+R6Engine.R6DZoneWave~R6Gameplay.R6XbDZoneWave
 R6Engine.R6SBChainActor~Engine.Note
 R6Engine.R6FlipTable~Engine.Note
 R6SFX.R6RainEmitter~Engine.Note
