@@ -29,6 +29,13 @@ static class PkgTool
             if (a[0] == "scansurfs") { ScanSurfs(a[1], a[2] == "pc"); return 0; }
             if (a[0] == "inject") { Inject(a[1], a[2], a[3]); return 0; }
             if (a[0] == "striptext") { StripText(a[1], a[2]); return 0; }
+            if (a[0] == "names")
+            {   // PkgTool names <fichier> [index...] : table des noms (index = nom), ou seulement les index donnes
+                var bb = File.ReadAllBytes(a[1]); var hh = ReadHdr(bb); int ee; var nn = ReadNames(bb, hh, out ee);
+                if (a.Length > 2) { for (int k = 2; k < a.Length; k++) { int i = int.Parse(a[k]); Console.WriteLine(i + " = " + (i < nn.Count ? nn[i] : "?")); } }
+                else for (int i = 0; i < nn.Count; i++) Console.WriteLine(i + " = " + nn[i]);
+                return 0;
+            }
             if (a[0] == "modeltail")
             {   // PkgTool modeltail <fichier> <export> pc|xbox [octets] : position apres les surfaces + octets suivants
                 var bb = File.ReadAllBytes(a[1]); var hh = ReadHdr(bb); int ee; var nn = ReadNames(bb, hh, out ee); var xs = ReadExports(bb, hh);

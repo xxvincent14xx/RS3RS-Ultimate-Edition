@@ -1,0 +1,70 @@
+Adaptations du paquet R6Gameplay (script des missions Xbox) pour le moteur PC 1.60
+Sources : ..\R6SDK\env\R6Gameplay\Classes (hors depot : code Ubisoft). Compilation : compile_gameplay.ps1.
+Reference des signatures PC 1.60 : decompiler ..\R6SDK\env\SDK160\*.u avec tools\uetool (les sources src156 sont en 1.56).
+
+Classes mises de cote (..\R6SDK\env\R6Gameplay\_xbox_only, inutiles pour Alcatraz) :
+  didacticiel : R6InteractionTraining, R6TrainingController, R6TrainingDoor, R6EVENT_TrainingObjective,
+  R6EVENT_BlockControllerButton, R6EVENT_DisplayControllerButton, R6EVENT_ClearTrainingActions ;
+  autres cartes : R6BlackHawk, R6GarageCar ; HUD Xbox : R6EVENT_HudItemFlash.
+
+Types Xbox absents du PC :
+  Object.eExecuteInMode -> enum redeclare dans R6ScriptedAction, R6ScriptedSequence, R6EventScript, R6Trigger
+    (un enum d'une autre classe du paquet n'est pas visible : ordre de compilation).
+  PlayerController.eMissionObjStyle -> enum redeclare dans R6EVENT_ShowMissionObj.
+  R6MultiPurposeVolume -> Volume (R6EVENT_IfCondition).
+
+Signatures differentes sur PC :
+  Actor.Trigger ne renvoie rien (Xbox : bool) -> R6EventScript, R6ScriptedSequence, R6ScriptedController.
+  TakeDamage = signature de R6TakeDamage en 1.60 (int, stun, Pawn, Vector, Vector, armure, [groupe]) -> R6Trigger.
+  R6TakeDamage : argument iBulletToArmorModifier obligatoire -> ", 0" ajoute a chaque appel.
+  R6TerroristAI : R6DamageAttitudeTo (4 arguments), HearNoise (event, ESoundType optionnel), ReactToGrenade (1 argument).
+
+Fonctions neutralisees (a refaire avec l'equivalent PC) :
+  R6EventScript : bascule du didacticiel (m_bTrainingScript) retiree.
+  R6EVENT_ShowMissionObj : pas d'affichage des objectifs a l'ecran.
+  ShowObjectiveTimer (GameInfo Xbox) : minuteur d'objectif non affiche (R6EventScript, R6ACTION_WaitForTimer, *_HideTimer).
+  R6ScriptedController : m_bFiringRunning (tir en courant) ; R6Hostage.m_bIsLoopingSpecialAnim.
+  R6ACTION_SetInvincibility : pas d'invincibilite temporaire sur PC.
+  R6EVENT_ChangePlayerWeapon : SwitchToNewWeapon absent.
+  R6EVENT_DisplayMessage : SetCustomMissionFailedMsg absent ; ClientMsg -> ClientMessage(Localize(section, cle, dictionnaire)).
+
+Remplacements par l'equivalent PC :
+  Trigger.TouchTouch -> super.Touch (R6Trigger) ; Trigger.TriggerAnEvent -> TriggerEvent (R6RainbowTrigger, R6TriggerDamage).
+  R6RainbowTeam.GetRainbow, R6RainbowTeam.TeamInvincible, LevelInfo.m_playerList, Actor.GetLocalPlayerController
+    -> fonctions statiques de R6XboxUtil (GetRainbow, TeamInvincible, NumPlayers/GetPlayer, GetLocalPC).
+  R6Pawn.m_szSpecialAnimName -> R6Terrorist seulement (R6XboxUtil.SetSpecialAnimName).
+  R6Pawn.EndSpecialAnim -> SetNextPendingAction(PENDING_StopSpecialAnim).
+  R6Pawn.m_animEvent (declenche par une notification d'animation Xbox) -> R6ScriptedController.m_XbAnimEvent,
+    declenche a la fin de l'animation (AnimEnd).
+  Root motion des animations scriptees non porte : R6ACTION_PlayAnim force m_bUseRootMotion = false (joue sur place).
+  R6DeploymentZone.MoveZone (native Xbox 3500) -> SetLocation, SANS EFFET : la zone est bStatic sur PC.
+  R6TerroristAI.GotoStateAttackActionSpot / GotoStateOnFire -> EngageBySight(Enemy) ou GotoStateNoThreat.
+  R6TerroristAI.NeedToReload (dans un etat sur PC) -> XbNeedToReload dans R6ScriptedController.
+  GotoStateThrowingGrenade(cible, ...) : sur PC la grenade part vers Enemy ; cible non Pawn = action ignoree.
+  R6IORotatingDoor.TriggerDeny/RestorePlayerInteraction -> m_bRainbowCanInteract.
+  R6PlayerController.TriggerSeparateFromTeam / TriggerRegroupWithTeam
+    -> m_TeamManager.InstructPlayerTeamToHoldPosition(true) (position actuelle, pas celle du script) / ToFollowLead(true).
+
+Numerotations differentes Xbox / PC (toujours ecrire les noms, jamais les nombres) :
+  R6Pawn.eMovementPace : PC a PACE_Prone en 2e -> la valeur Xbox est gardee en byte et convertie par R6XboxUtil.PCPace.
+  R6Pawn.EPendingAction : PC 35-37 = Special/LoopSpecial/StopSpecialAnim ; Xbox 32-33 + PlayRootMotionAnim 38/39 (absents du PC).
+  Actor.EPhysics : PC a PHYS_Swimming et PHYS_Spider en plus.
+  R6TerroristAI.EReactionStatus : Xbox a REACTION_NoThreat en premier.
+  Canaux d'animation R6Pawn : PawnSpecific = 18 sur Xbox, 16 sur PC.
+  Enums du decompilateur compares a des entiers : switch(int(...)) ; affectations par nom (LS_*, HANDS_*, DEFCON_*).
+
+Corrections du decompilateur (appliquees a tous les fichiers) :
+  fix_returns.awk : "return;" nu dans une fonction qui renvoie une valeur ; int(n) sur un litteral retire ;
+  int(NM_Standalone) -> 0 ; bShowLog declare dans R6ScriptedAction, R6ScriptedSequence, R6EventScript.
+
+Classes ajoutees pour le PC (la carte est redirigee vers elles, voir alcatraz_rules.txt) :
+  R6MObjWaitForEvent (Xbox : R6Game) : sur Xbox, Actor.TriggerEvent prevenait le gestionnaire d'objectifs
+    (GameInfo.EventTriggered), pas sur PC. Init() pose deux R6XbObjEventListener (Info) dont le Tag est
+    l'evenement attendu (m_succesTag / m_failedTag) ; leur Trigger valide ou fait echouer l'objectif.
+  R6XbHostage (Xbox : R6Engine.R6Hostage, concret sur Xbox, abstrait sur PC) : derive de R6Characters.R6HostagePawn,
+    appelle FinishInitialization (IA de l'otage, normalement faite par la zone de deploiement) et declenche
+    son Event des qu'un Rainbow l'escorte (Xbox : quand il est "securise"). Modele de Juan Crespo (R6HCrespo,
+    absent du PC) remplace par R6Hostage_UKX.SuitMesh.
+  R6EVENT_ShowMissionObj : message de jeu PC (BroadcastMissionObjMsg) "Nouvel objectif : / Objectif accompli :"
+    + texte R6MissionObjectives [Game] <m_szDescriptionInMenu>. Pas de fleche vers m_objLocationTag.
+  Mis de cote (_plus_tard) : R6EVENT_RemoveObjective (inutile pour Alcatraz).

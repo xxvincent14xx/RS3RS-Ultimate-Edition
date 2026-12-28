@@ -35,7 +35,7 @@ But : jouer les cartes et la campagne de la version Xbox de Rainbow Six 3 dans l
 - **Code Xbox :** `xboxufiles.umd` = 15 paquets de script. Tout se décompile avec UELib (`tools\uetool`). Détail dans `Xbox\LISEZMOI-analyse.txt`.
 - **Décors :** 99 des 145 paquets Xbox (textures, static meshes) se chargent dans le moteur PC après `fixheader`. Animations non converties.
 - **Carte Alcatraz :** convertie par `build_alcatraz.ps1`. Le jeu PC lit l'en-tête, le niveau, la géométrie BSP (éclairage précalculé retiré), les lumières, zones, brushes, points de passage. Voir « Dernier état » plus bas.
-- **Script des missions (R6Gameplay) :** compile avec l'environnement du SDK (voir 2.4), mais il manque 69 éléments propres à la Xbox (enums, structs, variables, fonctions de R6PlayerController, LevelInfo, R6Pawn…) à ajouter en remplaçants. Pas encore fait.
+- **Script des missions (R6Gameplay) :** compile et tourne dans le jeu PC depuis le 28/12 (voir « Script des missions » dans « Dernier état »).
 
 ### 2.1 Chaîne de conversion d'une carte
 
@@ -69,7 +69,7 @@ Sortie : `..\Mods\XboxCampaign\Maps\Alcatraz.rsm`.
 ### 2.4 SDK et compilation
 
 - `..\R6SDK\env` : environnement du « Raven Shield Unofficial SDK » de .Twi (2010), avec ses propres binaires 1.56. C'est le seul qui compile (`UCC make`) : les .u du jeu PC ont leur ScriptText retiré, et les .u SDK160 (moteur 393) ne se chargent pas dans l'UCC du jeu (412).
-- Sources R6Gameplay Xbox : `..\R6SDK\env\R6Gameplay\Classes`. Erreur actuelle : `R6ScriptedSequence.uc(3) : Unrecognized type 'eExecuteInMode'`.
+- Sources R6Gameplay Xbox adaptées : `..\R6SDK\env\R6Gameplay\Classes` (hors dépôt). Compiler : `tools\xbox\compile_gameplay.ps1` (`-noinstall` pour ne pas copier `R6Gameplay.u` dans `..\system`). Écarts Xbox/PC et choix faits : `tools\xbox\R6Gameplay-adaptations.txt`. Signatures PC 1.60 : décompiler `..\R6SDK\env\SDK160\*.u` avec `tools\uetool` (les sources `..\R6SDK\src156` sont en 1.56 mais ont les corps de fonctions).
 - Autre source de code : github.com/FilRip/RainbowSix_RavenShield (sources .uc, archivé).
 - **Ne pas publier** le SDK ni les fichiers extraits du disque Xbox ou du jeu (code et contenus Ubisoft).
 
@@ -85,8 +85,8 @@ Sortie : `..\Mods\XboxCampaign\Maps\Alcatraz.rsm`.
 1. Finir le chargement d'Alcatraz dans le jeu (voir « Dernier état »), puis s'y déplacer (console : `open`, `ghost`/`fly` si dispo).
 2. ~~Lire correctement `m_StateList` pour garder portes et objets interactifs~~ : fait le 28/12.
 3. Remplaçants script pour R6LightBeam, R6LightProjector, R6BlockingVolume, R6RainbowCoverSpot… (paquet de mod plutôt que Engine.Note).
-4. Ajouter les 69 éléments Xbox manquants et compiler R6Gameplay ; puis brancher les séquences scriptées.
-5. Éclairage : recalculer (UnrealEd PC, « Rebuild lighting ») au lieu de le supprimer.
+4. ~~Compiler R6Gameplay et brancher les séquences scriptées~~ : fait le 28/12 (objectifs validés en jeu ; otages pas encore vérifiés).
+5. ~~Éclairage : recalculer dans UnrealEd~~ : fait le 28/12.
 6. Sons (format Xbox) et animations.
 
 ## Dernier état (28/12/2026) : Alcatraz Xbox jouable et visible dans le jeu PC
@@ -105,7 +105,8 @@ Sortie : `..\Mods\XboxCampaign\Maps\Alcatraz.rsm`.
 - **Menu « Campagne Xbox » (28/12)** : pas d'onglet possible sans recompiler `R6Menu.u`, donc via le système de mods. `..\Mods\XboxCampaign.mod` a `m_szCampaignIniFile=XboxCampaign` ; la campagne est `..\Mods\XboxCampaign\Maps\XboxCampaign.ini` (`missions=Alcatraz`, équipiers de la campagne PC ; copie `tools\xbox\XboxCampaign_campagne.ini`). Nom du mod « Campagne Xbox » dans `R6Mod.frt` (system **et** `vf\`) et `R6Mod.int` (ANSI, pas UTF-16). En jeu : Options → Mods → Campagne Xbox, puis Campagne → **Nouvelle campagne** (vérifié par l'utilisateur : mission 1 = Alcatraz). Une sauvegarde de campagne (`Save\campaigns\*.cmp`) garde le nom de sa campagne (`RavenShieldCampaign`…) et la recharge quel que soit le mod. L'option de démarrage `MOD=XboxCampaign` (chaîne présente dans Engine.dll) n'active **pas** le mod ; le jeu repart toujours sur RavenShield. Image de présélection : `P_Alcatraz` refaite en 230×128 dans le coin haut gauche de la texture 512×128 (`m_RMissionOverview=(X=0,Y=0,W=230,H=128)`), original dans `Mods\XboxCampaign\_avant_fixsmcol\RS3Menus.utx.avant-apercu`. La liste des mods est dans `R6MenuOptionsTab` ; `GetCampaignNameFromParam` des sources FilRip n'existe pas dans les binaires 1.60.
 - **Lanceur** : Jouer passe par la DRM Steam, qui fait rouvrir le lanceur par Steam avec le chemin du jeu en argument. Si un lanceur est déjà ouvert, ce second lanceur lance directement le jeu et se ferme (`Main`, R6GoldLauncher.cs). Journal : `launch.log`.
 - **Reconstruire la carte** : `tools\xbox\work\Alcatraz.rsm.fixheader` = copie de `Xbox\Alcatraz\Maps\Alcatraz.rsm` passée par `PkgTool fixheader` ; puis `build_alcatraz.ps1` (sortie directe dans `..\Maps`), puis l'éclairage dans UnrealEd (ci-dessus). UnrealEd se pilote à la souris normale ; le jeu, lui, lit la souris en DirectInput : seuls des mouvements relatifs (`mouse_event`) et des touches en scancode (`SendInput`) l'atteignent. Test auto (`run_game.ps1`) : si Steam n'est pas lancé, la DRM ouvre le lanceur au lieu du jeu ; le plantage `Class None` dans `InitGameInfo` est normal (carte chargée, pas de mode de jeu sans le menu). La console (`viewclass`) a fermé le jeu une fois : à éviter pour tester.
-- **Prochaines étapes, dans l'ordre** : remplaçants R6Gameplay et séquences scriptées (terroristes, objectifs, dialogues) ; sons ; modèles Xbox manquants (`R6SFX_SM.Other.ChimicalBottle_*`, vitres `R6ActionObjects.Breakable_Glass.*`).
+- **Script des missions (28/12)** : `R6Gameplay.u` (script Xbox adapté, voir 2.4) est installé dans `..\system` ; la carte garde ses séquences scriptées, déclencheurs et scripts d'événements (plus de `blank` ni de remap des classes R6Gameplay dans `build_alcatraz.ps1` / `alcatraz_rules.txt`). Classes ajoutées pour le PC : `R6MObjWaitForEvent` (objectif validé par un événement : le PC ne prévient pas les objectifs quand le script déclenche un événement, d'où des acteurs `R6XbObjEventListener` portant le nom attendu), `R6XbHostage` (otage posé dans la carte : IA donnée par `FinishInitialization`, son `Event` part quand un Rainbow l'escorte ; Crespo → `R6Hostage_UKX.SuitMesh`), `R6EVENT_ShowMissionObj` (messages « Nouvel objectif / Objectif accompli » via `BroadcastMissionObjMsg`). Mes classes à moi (sans code Ubisoft) sont copiées dans `tools\xbox\R6Gameplay-pc\`. **Vérifié par l'utilisateur** : la mission tourne, les objectifs égouts / douches se valident (résumé de fin). **Pas encore vérifié** : messages d'objectif à l'écran, otages (escorte, fin de mission). Copie de la carte éclairée : `..\Mods\XboxCampaign\Maps\Alcatraz_eclairee_script.rsm`. Manque : voix (banques Xbox `.SB2`/`.SS2`, le PC lit `.SB0` + `.uax`), minuteur d'objectif, flèche vers l'objectif, animations « root motion » (jouées sur place).
+- **Prochaines étapes, dans l'ordre** : vérifier les otages et la fin de mission ; voix et sons (décodage vgmstream, puis banques PC) ; modèles Xbox manquants (`R6SFX_SM.Other.ChimicalBottle_*`, vitres `R6ActionObjects.Breakable_Glass.*`).
 
 ## État précédent (27/12/2026)
 
