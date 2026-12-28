@@ -10,8 +10,14 @@ $loc   = "$PSScriptRoot\loc"
 New-Item -ItemType Directory -Force $bak | Out-Null
 
 function Add-Loc([string]$file, [string]$textFile, [string]$marker) {
-  $path = "$sys\$file"
-  if (-not (Test-Path "$bak\$file.avant-briefing")) { Copy-Item $path "$bak\$file.avant-briefing" }
+  Add-LocTo "$sys\$file" $textFile $marker "$bak\$file.avant-briefing"
+  # Le lanceur recopie R6GoldLauncher\vf\*.frt dans system a chaque lancement : y ajouter aussi les textes francais
+  $vf = "$(Split-Path $tools -Parent)\vf\$file"
+  if ($file -like "*.frt" -and (Test-Path $vf)) { Add-LocTo $vf $textFile $marker "$bak\vf_$file.avant-briefing" }
+}
+function Add-LocTo([string]$path, [string]$textFile, [string]$marker, [string]$backup) {
+  $file = $path
+  if (-not (Test-Path $backup)) { Copy-Item $path $backup }
   $cur = [IO.File]::ReadAllText($path, [Text.Encoding]::Unicode)
   if ($cur -match [regex]::Escape($marker)) { "$file : deja present"; return }
   $add = [IO.File]::ReadAllText($textFile, [Text.Encoding]::UTF8)
