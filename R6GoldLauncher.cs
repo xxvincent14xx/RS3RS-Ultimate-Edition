@@ -320,7 +320,7 @@ partial class LauncherForm : Form
         {
             var ini = Ini.Load(iniPath, Ansi);
             var x = Ini.Get(ini, "WinDrv.WindowsClient", "FullscreenViewportX"); var y = Ini.Get(ini, "WinDrv.WindowsClient", "FullscreenViewportY");
-            int ix, iy; if (x != null && y != null && int.TryParse(x, out ix) && int.TryParse(y, out iy) && ix >= 800 && iy >= 600) r = x + "x" + y; // 640x480 = valeur par defaut ecrite par UnrealEd ou un jeu replie en fenetre : on l'ignore
+            if (x != null && y != null) r = x + "x" + y;
             vsync.Value = !"False".Equals(Ini.Get(ini, "D3DDrv.D3DRenderDevice", "UseVSync"), StringComparison.OrdinalIgnoreCase);
             var l = Ini.Get(ini, "Engine.Engine", "Language");
             lang.Select(langAvailable && l != "int" ? "frt" : (l ?? "int"));
@@ -330,7 +330,7 @@ partial class LauncherForm : Form
         {   // la resolution reellement utilisee par le jeu
             var u = Ini.Load(ProfilePath, Ansi);
             var x = Ini.Get(u, "Engine.R6GameOptions", "R6ScreenSizeX"); var y = Ini.Get(u, "Engine.R6GameOptions", "R6ScreenSizeY");
-            int ix, iy; if (x != null && y != null && int.TryParse(x, out ix) && int.TryParse(y, out iy) && ix >= 800 && iy >= 600) r = x + "x" + y; // 640x480 = valeur par defaut ecrite par UnrealEd ou un jeu replie en fenetre : on l'ignore
+            if (x != null && y != null) r = x + "x" + y;
         }
         skipIntro.Value = true; // recommande : les intros font planter le jeu au demarrage
         if (!res.Options.Any(o => o.Value == r)) { var p = r.Split('x'); if (p.Length == 2) res.Options.Insert(0, new Opt(p[0] + " x " + p[1] + " (actuelle)", r)); }
