@@ -301,7 +301,9 @@ class PadMapper
         Press("StrafeLeft", moving && ux < -sector);
         Press("StrafeRight", moving && ux > sector);
         if (m >= 0.80) running = true; else if (m < 0.65) running = false;
-        Press("Run", running);
+        // Le jeu court par defaut et la touche « Run » fait MARCHER tant qu'elle est tenue (verifie en jeu) :
+        // on la tient donc quand le stick est peu pousse.
+        Press("Run", moving && !running);
 
         // stick droit : souris avec courbe de reponse
         double rx = Stick(g.sThumbRX, 0.15), ry = Stick(g.sThumbRY, 0.15);
