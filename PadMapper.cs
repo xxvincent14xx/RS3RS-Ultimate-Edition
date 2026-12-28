@@ -94,13 +94,14 @@ class PadMapper
         new[] { "View + ↑", "ToggleAllTeamsHold", "Toutes les équipes en attente" },
         new[] { "View + ← →", "PreviousTeam/NextTeam", "Équipe précédente / suivante" },
         new[] { "Menu", "Menu", "Menu pause" },
-        new[] { "Stick gauche", "Move…", "Se déplacer (à fond = courir)" },
+        new[] { "Stick gauche", "Move…", "Se déplacer (poussé loin = courir)" },
         new[] { "Stick droit", "souris", "Regarder / déplacer le curseur" },
     };
 
     // ---------- Etat ----------
     readonly Dictionary<string, int> bind = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string, bool> held = new Dictionary<string, bool>();
+    bool running; // course au stick gauche (avec hysteresis)
     public double Sensitivity = 9;   // 1..20
     public bool InvertY;
     volatile bool stop;
@@ -174,7 +175,7 @@ class PadMapper
         }
     }
 
-    void ReleaseAll() { foreach (var a in new List<string>(held.Keys)) Press(a, false); }
+    void ReleaseAll() { running = false; foreach (var a in new List<string>(held.Keys)) Press(a, false); }
 
     static bool GameInFront()
     {
@@ -285,13 +286,22 @@ class PadMapper
         Press("ChangeRateOfFire", (b & RTHUMB) != 0);
         Press("Menu", (b & START) != 0);
 
-        // stick gauche : deplacement (touches), a fond = course
-        double lx = Stick(g.sThumbLX, 0.25), ly = Stick(g.sThumbLY, 0.25);
-        Press("MoveForward", ly > 0.35);
-        Press("MoveBackward", ly < -0.35);
-        Press("StrafeLeft", lx < -0.35);
-        Press("StrafeRight", lx > 0.35);
-        Press("Run", Math.Sqrt(lx * lx + ly * ly) > 0.95);
+        // stick gauche : deplacement (touches) en 8 directions, pousse loin = course.
+        // Zone morte ronde (pas par axe) : les diagonales comptent autant que les directions droites.
+        // La course demarre a 80 % de la course du stick et ne s'arrete que sous 65 % (pas de clignotement
+        // quand on tient le stick pres du seuil), et 90 % du stick physique compte deja comme « a fond ».
+        double sx = Math.Max(-1, g.sThumbLX / 32767.0), sy = Math.Max(-1, g.sThumbLY / 32767.0);
+        double mag = Math.Sqrt(sx * sx + sy * sy);
+        double m = mag < 0.22 ? 0 : Math.Min(1, (mag - 0.22) / (0.90 - 0.22));
+        bool moving = m > 0;
+        double ux = moving ? sx / mag : 0, uy = moving ? sy / mag : 0; // direction seule
+        const double sector = 0.38; // sin(22,5°) : 8 secteurs de 45°
+        Press("MoveForward", moving && uy > sector);
+        Press("MoveBackward", moving && uy < -sector);
+        Press("StrafeLeft", moving && ux < -sector);
+        Press("StrafeRight", moving && ux > sector);
+        if (m >= 0.80) running = true; else if (m < 0.65) running = false;
+        Press("Run", running);
 
         // stick droit : souris avec courbe de reponse
         double rx = Stick(g.sThumbRX, 0.15), ry = Stick(g.sThumbRY, 0.15);
