@@ -27,29 +27,45 @@ function Get-SoundIds([string]$uax) {
 }
 function Get-Key([string]$n) { ($n -replace '^Play_', '' -replace '_', '').ToLowerInvariant() }
 
-# repliques Xbox : cle normalisee -> liste "banque.SB2:id"
+# repliques Xbox par acteur : cle normalisee -> "banque.SB2:id"
 $xb = @{}
 foreach ($a in $acteurs) {
-  $ids = Get-SoundIds "$x\work\xboxdynamic\Sounds\X_Voices_$a.uax"
-  foreach ($n in $ids.Keys) {
-    $k = Get-Key ($n -replace "^Play_$($a)_", 'Play_')
-    if (-not $xb.ContainsKey($k)) { $xb[$k] = @() }
-    $xb[$k] += "$w\Sounds\$Langue\X_Voices_$a.SB2:$($ids[$n])"
-  }
+  $xb[$a] = @{}; $ids = Get-SoundIds "$x\work\xboxdynamic\Sounds\X_Voices_$a.uax"
+  foreach ($n in $ids.Keys) { $xb[$a][(Get-Key ($n -replace "^Play_$($a)_", 'Play_'))] = "$w\Sounds\$Langue\X_Voices_$a.SB2:$($ids[$n])" }
 }
-# noms PC qui different de leur equivalent Xbox
-$alias = @{ 'rainbowdoorreform' = 'doorreform'; 'receiveorderladder' = 'recieveorderladder'; 'gagging' = 'coughing';
-            'teamhostagesecured' = 'hostagesecured'; 'teamhostagesafe' = 'hostagesafe'; 'terroviewrearengage' = 'terroviewengage';
-            'teammoveout' = 'move'; 'teamholdup' = 'teamholdup' }
+# noms PC qui different de leur equivalent Xbox (cles normalisees). Le gaz et le fumigene n'ont pas toujours de version
+# Xbox : on prend alors la replique « grenade » la plus proche.
+$alias = @{
+  # equipiers (3e personne)
+  'rainbowdoorreform' = 'doorreform'; 'receiveorderladder' = 'recieveorderladder'; 'gagging' = 'coughing';
+  'teamhostagesecured' = 'hostagesecured'; 'teamhostagesafe' = 'hostagesecured'; 'terroviewrearengage' = 'terroviewengage';
+  'teammoveout' = 'move'; 'gasthrow' = 'gasthrown'; 'smokethrow' = 'smokethrown';
+  'executeordernogaz' = 'executeordernofrag'; 'executeordernosmoke' = 'executeordernofrag';
+  # joueur (1re personne)
+  'hostagefollow' = 'tellhostagefollow'; 'hostagestay' = 'tellhostagestay'; 'teamregrouporder' = 'leadregroup';
+  'teammoveorder' = 'move'; 'allteammoveout' = 'move'; 'allteamholdup' = 'teamholdup';
+  'movefrag' = 'frag'; 'moveflash' = 'flash'; 'movegas' = 'frag'; 'movesmoke' = 'frag';
+  'opendoorclear' = 'openclear'; 'opendoorfrag' = 'openfrag'; 'opendoorflash' = 'openflash'; 'opendoorgas' = 'openfrag'; 'opendoorsmoke' = 'openfrag';
+  'opendoorfragclear' = 'openfragclear'; 'opendoorflashclear' = 'openflashclear'; 'opendoorgasclear' = 'openfragclear'; 'opendoorsmokeclear' = 'openfragclear';
+  'teamfragclear' = 'fragclear'; 'teamflashclear' = 'flashclear'; 'teamgasclear' = 'fragclear'; 'teamsmokeclear' = 'fragclear';
+  'teamladder' = 'climbladder'; 'teamsecureterro' = 'secureterro'; 'terroristdown' = 'terrodown'; 'wounded' = 'teamwounded';
+  'godown' = 'teamgodown'; 'teamgethostage' = 'securehostage'; 'teamhostageorder' = 'securehostage'; 'useelectronic' = 'electronics';
+  'usedemolition' = 'explosives'; 'playergagging' = 'coughing'; 'playerhostagesafe' = 'hostagesecured'; 'playerhostagesecured' = 'hostagesecured';
+  # banques communes (Play_1rst_* / Play_3rd_*)
+  '1rstwounded' = 'teamwounded'; '1rstgodown' = 'teamgodown'; '1rstgagging' = 'coughing'; '1rstterrodown' = 'terrodown';
+  '3rdwounded' = 'teamwounded'; '3rdgodown' = 'teamgodown'; '3rdgagging' = 'coughing'; '3rdterrodown' = 'terrodown' }
 
-$banques = 'Voices_3rdPersonRainbow'
+# banque PC -> voix Xbox utilisees (la voix du joueur, Chavez, n'existe pas sur le disque : on lui donne celle de Price, toujours la meme)
+$banques = [ordered]@{ 'Voices_3rdPersonRainbow' = $acteurs; 'Voices_Common_3rd' = $acteurs;
+                       'Voices_1rstPersonRainbow' = @('Price'); 'Voices_Common_1rst' = @('Price') }
 $faites = @()
-foreach ($bq in $banques) {
+foreach ($bq in $banques.Keys) {
   $ids = Get-SoundIds "$jeu\sounds\$bq.uax"
   $map = "$pc\$bq.map.txt"; $lignes = @(); $sans = @()
   foreach ($n in ($ids.Keys | Sort-Object)) {
     $k = Get-Key $n; if ($alias.ContainsKey($k)) { $k = $alias[$k] }
-    if ($xb.ContainsKey($k)) { $lignes += "$($ids[$n])|$($xb[$k] -join '|')" } else { $sans += $n }
+    $src = @($banques[$bq] | Where-Object { $xb[$_].ContainsKey($k) } | ForEach-Object { $xb[$_][$k] })
+    if ($src.Count) { $lignes += "$($ids[$n])|$($src -join '|')" } else { $sans += $n }
   }
   [IO.File]::WriteAllLines($map, $lignes)
   "${bq} : $($lignes.Count) repliques en francais, restent en anglais : $($sans -join ', ')"

@@ -230,6 +230,8 @@ class PadMapper
     bool viewCombo; int viewDownAt, mapTap;
     // LT : zoom (voir Tick)
     bool ltDown; int ltDownAt, zoomTap;
+    // A : roue d'action au stick gauche (voir Tick)
+    int aDownAt; bool wheelOn, wheelDecided;
     bool InMenu()
     {
         RECT r; if (GetClipCursor(out r) && r.r - r.l == 640 && r.b - r.t == 480) { pauseOpen = false; pauseClose = 0; return true; }
@@ -310,7 +312,13 @@ class PadMapper
         double m = mag < 0.22 ? 0 : Math.Min(1, (mag - 0.22) / (0.90 - 0.22));
         // A maintenu en partie : le jeu ouvre la roue d'action (portes : ouvrir, entrebailler, grenade…), qui se choisit
         // a la souris. Le stick gauche pilote alors la souris au lieu du deplacement (le perso ne bouge pas pendant la roue).
-        bool wheel = !menu && (free & BTN_A) != 0;
+        // Seulement si A est tenu au moins 300 ms ET que le stick gauche est au repos a ce moment-la : un appui bref sur A
+        // (ouvrir une porte, une echelle) ou A tenu en marchant ne fait pas tourner la camera.
+        bool aHeld = !menu && (free & BTN_A) != 0;
+        if (!aHeld) { aDownAt = 0; wheelOn = false; }
+        else if (aDownAt == 0) { aDownAt = Environment.TickCount; wheelOn = false; wheelDecided = false; }
+        else if (!wheelDecided && Environment.TickCount - aDownAt >= 300) { wheelDecided = true; wheelOn = mag < 0.30; }
+        bool wheel = aHeld && wheelOn;
         if (wheel)
         {
             double wx = Stick(g.sThumbLX, 0.20), wy = Stick(g.sThumbLY, 0.20);
