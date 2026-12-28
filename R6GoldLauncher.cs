@@ -156,6 +156,20 @@ partial class LauncherForm : Form
 
     string gameDir;
     string Sys { get { return Path.Combine(gameDir, "system"); } }
+
+    // Le moteur sonore cherche les banques de voix dans sounds\<Language> (sounds\frt en francais) ; le jeu Steam n'a que
+    // sounds\int : sans ce dossier, aucune voix ne se charge (Clark, equipe, terroristes). On le cree comme jonction vers int.
+    void EnsureVoiceFolder(string language)
+    {
+        try
+        {
+            string snd = Path.Combine(gameDir, "sounds"), target = Path.Combine(snd, "int"), link = Path.Combine(snd, language);
+            if (Directory.Exists(link) || !Directory.Exists(target)) return;
+            var psi = new System.Diagnostics.ProcessStartInfo("cmd.exe", "/c mklink /J \"" + link + "\" \"" + target + "\"") { CreateNoWindow = true, UseShellExecute = false };
+            using (var p = System.Diagnostics.Process.Start(psi)) p.WaitForExit(5000);
+        }
+        catch { }
+    }
     string BackupDir { get { return Path.Combine(Sys, "_backup_mod4k"); } }
     string DgvSource { get { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "dgVoodoo"); } }
     string VfSource { get { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "vf"); } }
@@ -402,6 +416,7 @@ partial class LauncherForm : Form
             bool fr = lang.Value == "frt" && langAvailable;
             if (fr) foreach (var f in Directory.GetFiles(VfSource, "*.frt")) File.Copy(f, Path.Combine(Sys, Path.GetFileName(f)), true);
             Ini.Set(ini, "Engine.Engine", "Language", fr ? "frt" : "int");
+            if (fr) EnsureVoiceFolder("frt");
             Ini.Set(ini, "D3DDrv.D3DRenderDevice", "UseVSync", vsync.Value ? "True" : "False");
             if (maxDetail.Value)
             {

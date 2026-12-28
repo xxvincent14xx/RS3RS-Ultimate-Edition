@@ -28,6 +28,7 @@ static class PkgTool
             if (a[0] == "fixmodels") { for (int i = 1; i < a.Length; i++) FixModels(a[i]); return 0; }
             if (a[0] == "scansurfs") { ScanSurfs(a[1], a[2] == "pc"); return 0; }
             if (a[0] == "inject") { Inject(a[1], a[2], a[3]); return 0; }
+            if (a[0] == "pcsounds") { PcSounds(a[1], a[2]); return 0; }
             if (a[0] == "striptext") { StripText(a[1], a[2]); return 0; }
             if (a[0] == "names")
             {   // PkgTool names <fichier> [index...] : table des noms (index = nom), ou seulement les index donnes
@@ -778,6 +779,31 @@ static class PkgTool
         foreach (var e in exps) { WriteIndex(outb, e.Cls); WriteIndex(outb, e.Sup); outb.AddRange(BitConverter.GetBytes(e.Outer)); WriteIndex(outb, e.Name); outb.AddRange(BitConverter.GetBytes(e.Flags)); WriteIndex(outb, e.Size); if (e.Size > 0) WriteIndex(outb, e.Off); }
         var r = outb.ToArray(); Array.Copy(BitConverter.GetBytes(newExpOff), 0, r, 24, 4); File.WriteAllBytes(path, r);
         Console.WriteLine("injecte " + exportName + " (" + data.Length + " octets)");
+    }
+
+    // PkgTool pcsounds <entree.uax Xbox> <sortie.uax> : objets Sound au format PC.
+    // Xbox et PC : None (fin des proprietes), FName du type (DareEvent : son de banque DARE), identifiant DARE (int) ;
+    // PC (licence 13) : en plus int 0 + octet 0. Avec un autre type que DareEvent, le moteur lit un tableau paresseux (WAV).
+    static void PcSounds(string path, string outPath)
+    {
+        var b = File.ReadAllBytes(path); var h = ReadHdr(b); int ne; var names = ReadNames(b, h, out ne); var imps = ReadImports(b, h); var exps = ReadExports(b, h);
+        int none = names.IndexOf("None"), dare = names.IndexOf("DareEvent"); if (dare < 0) throw new Exception("pas de nom DareEvent"); var outb = new List<byte>(b); int n = 0;
+        foreach (var e in exps)
+        {
+            string cn = e.Cls < 0 ? names[imps[-e.Cls - 1].ObjectName] : ""; if (cn != "Sound" || e.Size <= 0) continue;
+            int p = e.Off; if (ReadIndex(b, ref p) != none) throw new Exception("Sound avec proprietes : " + names[e.Name]);
+            if (ReadIndex(b, ref p) != dare) throw new Exception("Sound sans DareEvent : " + names[e.Name]);
+            int id = BitConverter.ToInt32(b, p);
+            var d = new List<byte>(); WriteIndex(d, none); WriteIndex(d, dare); d.AddRange(BitConverter.GetBytes(id)); d.AddRange(new byte[5]);
+            e.Off = outb.Count; e.Size = d.Count; outb.AddRange(d); n++;
+            Console.WriteLine("  " + names[e.Name] + " = " + id.ToString("X8"));
+        }
+        int newExpOff = outb.Count;
+        foreach (var e in exps) { WriteIndex(outb, e.Cls); WriteIndex(outb, e.Sup); outb.AddRange(BitConverter.GetBytes(e.Outer)); WriteIndex(outb, e.Name); outb.AddRange(BitConverter.GetBytes(e.Flags)); WriteIndex(outb, e.Size); if (e.Size > 0) WriteIndex(outb, e.Off); }
+        var r = outb.ToArray(); Array.Copy(BitConverter.GetBytes(newExpOff), 0, r, 24, 4);
+        r[6] = 13; r[7] = 0;   // licence des .uax PC : avec la licence Xbox (21), USound::Serialize attend l'ancien format (tableau paresseux)
+        File.WriteAllBytes(outPath, r);
+        Console.WriteLine(n + " sons convertis -> " + outPath);
     }
 
     // histogramme des octets variables des surfaces (entre le plan et LightMapScale)

@@ -18,8 +18,6 @@ Ambiences_Alcatraz>Engine
 X_DSP>Engine
 X_SFX_ALCATRAZ>Engine
 X_SFX_SoftBodies>Engine
-X_Voices_Clark_DebriefM08>Engine
-X_Voices_Script_M08>Engine
 X_Voices_Terro_Spanish>Engine
 X_Voices_Terro_SpanishSpeaking1>Engine
 X_Voices_Terro_SpanishSpeaking2>Engine

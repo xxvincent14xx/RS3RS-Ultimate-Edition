@@ -68,3 +68,10 @@ Classes ajoutees pour le PC (la carte est redirigee vers elles, voir alcatraz_ru
   R6EVENT_ShowMissionObj : message de jeu PC (BroadcastMissionObjMsg) "Nouvel objectif : / Objectif accompli :"
     + texte R6MissionObjectives [Game] <m_szDescriptionInMenu>. Pas de fleche vers m_objLocationTag.
   Mis de cote (_plus_tard) : R6EVENT_RemoveObjective (inutile pour Alcatraz).
+
+Voix (29/12)
+  R6EVENT_Voice : QueueBanks (banques des 8 sons de l'evenement -> AddSoundBankName) et LoadBank
+  (AddAndFindBankInSound(son, LBS_UC) juste avant de jouer, journal "[XbVoix] <son> duree=").
+  R6EventScript.PostBeginPlay : QueueBanks de chaque R6EVENT_Voice (journal "[XbVoix] banque demandee").
+  En pratique les banques des sons references par la carte sont deja demandees par le moteur au chargement
+  (type Map) ; ce qui bloquait etait le dossier de langue (sounds\frt absent, voir CLAUDE.md).
