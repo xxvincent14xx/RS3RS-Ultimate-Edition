@@ -21,6 +21,7 @@ class SbTool
     {
         if (a.Length >= 2 && a[0] == "dump") { Dump(a[1]); return 0; }
         if (a.Length >= 4 && a[0] == "build") { Build(a[1], a[2], a[3]); return 0; }
+        if (a.Length >= 5 && a[0] == "merge") { Merge(a[1], a[2], a[3], a[4]); return 0; }
         if (a.Length >= 5 && a[0] == "sp0add") { var n = new List<string>(); for (int i = 4; i < a.Length; i++) n.Add(a[i]); Sp0Add(a[1], a[2], a[3], n); return 0; }
         Console.WriteLine("SbTool dump <banque> | SbTool build <xbox.SB2> <sortie.SB0> <vgmstream-cli.exe>");
         Console.WriteLine("SbTool sp0add <MacArthur.SP0 d'origine> <sortie.SP0> <SNDDSound3DDLL_ret.dll> <banque>...  (banques localisees : sounds\\int)");
@@ -116,6 +117,89 @@ class SbTool
         File.WriteAllBytes(outPath, outb.ToArray());
         Directory.Delete(tmp, true);
         Console.WriteLine("{0} : {1} evenements, {2} ressources dont {3} sons, {4} octets", Path.GetFileName(outPath), x.N1, x.N2, sub, outb.Count);
+    }
+
+    // merge : garde une banque PC entiere et redirige certains de ses evenements vers des sons Xbox.
+    // Fichier de correspondance, une ligne par evenement PC :  <id PC hex>|<banque.SB2>:<id Xbox hex>[|<banque.SB2>:<id Xbox hex>...]
+    // Chaque evenement redirige pointe vers un tirage au hasard (ressource 0x0A) entre tous les sons Xbox cites
+    // (un evenement Xbox qui est lui-meme un tirage apporte tous ses sons). Les sons Xbox sont decodes (vgmstream) en PCM
+    // et ajoutes a la fin des donnees de la banque PC ; les evenements non cites gardent leurs sons PC.
+    static void Merge(string pcPath, string outPath, string vgm, string mapPath)
+    {
+        var p = Open(pcPath); if (p.Ver != 0x0B || p.N3 != 1) throw new Exception("il faut une banque PC (.SB0) a un seul bloc de donnees");
+        var pb = p.B; int dataStart = p.O3 + 8, oldData = I(pb, p.O3 + 4);
+        string tmp = Path.Combine(Path.GetTempPath(), "sbtool_" + Process.GetCurrentProcess().Id); Directory.CreateDirectory(tmp);
+        byte[] aud = new byte[PcE2]; W(aud, 0x18, 1); W(aud, 0x74, 1); W(aud, 0x78, -1);
+
+        var s2 = new List<byte>(); var xt = new List<byte>(); var data = new List<byte>();
+        int nRes = p.N2, group = I(pb, p.O1) & unchecked((int)0xFFFF0000), nextId = 0x7000;
+        var evRes = new Dictionary<int, int>();                 // index d'evenement PC -> nouvelle ressource
+        var decoded = new Dictionary<string, int>();            // "banque|sous-son" -> index de ressource ajoutee
+        var xbCache = new Dictionary<string, Bank>(StringComparer.OrdinalIgnoreCase);
+        int mapped = 0, skipped = 0;
+        foreach (var raw in File.ReadAllLines(mapPath))
+        {
+            var f = raw.Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries); for (int q = 0; q < f.Length; q++) f[q] = f[q].Trim(); if (f.Length < 2 || f[0].StartsWith("#")) continue;
+            int pcId = Convert.ToInt32(f[0], 16), ev = -1;
+            for (int i = 0; i < p.N1; i++) if (I(pb, p.O1 + PcE1 * i) == pcId) ev = i;
+            if (ev < 0) { Console.WriteLine("  evenement PC absent : " + f[0]); skipped++; continue; }
+            var members = new List<int>();
+            for (int k = 1; k < f.Length; k++)
+            {
+                int c = f[k].LastIndexOf(':'); string sb2 = f[k].Substring(0, c); int xid = Convert.ToInt32(f[k].Substring(c + 1), 16);
+                Bank x; if (!xbCache.TryGetValue(sb2, out x)) xbCache[sb2] = x = Open(sb2);
+                int xr = -1; for (int i = 0; i < x.N1; i++) if (I(x.B, x.O1 + XbE1 * i) == xid) xr = I(x.B, x.O1 + XbE1 * i + 8);
+                if (xr < 0) { Console.WriteLine("  evenement Xbox absent : " + f[k]); continue; }
+                var srcs = new List<int>(); int t = I(x.B, x.O2 + XbE2 * xr + 4);
+                if (t == 0x01) srcs.Add(xr);
+                else if (t == 0x0A) { int xo = I(x.B, x.O2 + XbE2 * xr + 0x0c), n = I(x.B, x.O2 + XbE2 * xr + 0x18); for (int j = 0; j < n; j++) srcs.Add(I(x.B, x.OX + xo + 12 * j)); }
+                foreach (int r in srcs)
+                {
+                    if (I(x.B, x.O2 + XbE2 * r + 4) != 0x01) continue;
+                    int sub = 0; for (int i = 0; i <= r; i++) if (I(x.B, x.O2 + XbE2 * i + 4) == 0x01) sub++;   // numero du son pour vgmstream
+                    string key = sb2 + "|" + sub; int idx;
+                    if (!decoded.TryGetValue(key, out idx))
+                    {
+                        string wav = Path.Combine(tmp, decoded.Count + ".wav");
+                        var pr = Process.Start(new ProcessStartInfo(vgm, "-s " + sub + " -o \"" + wav + "\" \"" + sb2 + "\"") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true });
+                        pr.StandardOutput.ReadToEnd(); pr.StandardError.ReadToEnd(); pr.WaitForExit();
+                        if (!File.Exists(wav)) throw new Exception("vgmstream n'a pas decode " + key);
+                        short[] pcm; int rate, ch; ReadWav(wav, out pcm, out rate, out ch);
+                        int size = pcm.Length * 2; var en = (byte[])aud.Clone();
+                        W(en, 0, group | nextId++); en[4] = 1;
+                        W(en, 0x08, size); W(en, 0x0c, 0); W(en, 0x10, oldData + data.Count);
+                        W(en, 0x14, I(x.B, x.O2 + XbE2 * r + 0x14));
+                        W(en, 0x2c, pcm.Length / ch); W(en, 0x30, size); W(en, 0x3c, rate * 2 * ch); W(en, 0x40, rate);
+                        en[0x44] = 16; en[0x46] = (byte)ch; W(en, 0x48, 1);
+                        var nm = Encoding.ASCII.GetBytes(string.Format("X{0:X8}.wav", I(x.B, x.O2 + XbE2 * r))); Array.Copy(nm, 0, en, 0x4c, nm.Length);
+                        s2.AddRange(en); idx = nRes++; decoded[key] = idx;
+                        foreach (var v in pcm) { data.Add((byte)v); data.Add((byte)(v >> 8)); }
+                    }
+                    if (!members.Contains(idx)) members.Add(idx);
+                }
+            }
+            if (members.Count == 0) { skipped++; continue; }
+            var rnd = new byte[PcE2]; W(rnd, 0, group | nextId++); rnd[4] = 0x0A;
+            W(rnd, 0x0c, p.XSize + xt.Count); W(rnd, 0x18, members.Count);
+            for (int j = 0; j < members.Count; j++)
+            {
+                int prob = 65536 / members.Count + (j < 65536 % members.Count ? 1 : 0);
+                xt.AddRange(BitConverter.GetBytes(members[j])); xt.AddRange(BitConverter.GetBytes(prob)); xt.AddRange(BitConverter.GetBytes(0));
+            }
+            s2.AddRange(rnd); evRes[ev] = nRes++; mapped++;
+        }
+        var outb = new List<byte>();
+        var head = new byte[0x20]; Array.Copy(pb, head, 0x20); W(head, 0x0c, nRes); W(head, 0x1c, p.XSize + xt.Count); outb.AddRange(head);
+        var s1 = new byte[PcE1 * p.N1]; Array.Copy(pb, p.O1, s1, 0, s1.Length);
+        foreach (var kv in evRes) W(s1, PcE1 * kv.Key + 8, kv.Value);
+        outb.AddRange(s1);
+        for (int j = p.O2; j < p.OX; j++) outb.Add(pb[j]); outb.AddRange(s2);
+        for (int j = p.OX; j < p.O3; j++) outb.Add(pb[j]); outb.AddRange(xt);
+        outb.AddRange(BitConverter.GetBytes(I(pb, p.O3))); outb.AddRange(BitConverter.GetBytes(oldData + data.Count));
+        for (int j = dataStart; j < dataStart + oldData; j++) outb.Add(pb[j]); outb.AddRange(data);
+        File.WriteAllBytes(outPath, outb.ToArray());
+        Directory.Delete(tmp, true);
+        Console.WriteLine("{0} : {1} evenements rediriges ({2} ignores), {3} sons ajoutes, {4} octets", Path.GetFileName(outPath), mapped, skipped, decoded.Count, outb.Count);
     }
 
     // Projet DARE (MacArthur.SP0) : le moteur ne charge que les banques qu'il y trouve.

@@ -80,9 +80,9 @@ class PadMapper
     // Affiche dans le lanceur : bouton, action du jeu, description
     public static readonly string[][] Layout = {
         new[] { "RT", "PrimaryFire", "Tirer (et cliquer dans les menus)" },
-        new[] { "LT", "Zoom", "Viser / zoom" },
+        new[] { "LT", "Zoom", "Viser tant qu'on tient ; appui bref = zoom fixe (cran suivant)" },
         new[] { "LB / RB", "PeekLeft/PeekRight", "Se pencher à gauche / à droite" },
-        new[] { "A", "Action", "Action (portes, échelles, otages) ; valider" },
+        new[] { "A", "Action", "Action (portes, échelles, otages) ; maintenu = roue d'action, choix au stick gauche ; valider" },
         new[] { "B", "LowerPosture", "S'abaisser (accroupi, couché) ; retour" },
         new[] { "Y", "RaisePosture", "Se relever" },
         new[] { "X", "Reload", "Recharger" },
@@ -226,6 +226,8 @@ class PadMapper
     bool pauseOpen; ushort prevButtons;
     // View maintenu = ordres aux equipes ; un appui court sur View seul ouvre la carte
     bool viewCombo; int viewDownAt, mapTap;
+    // LT : zoom (voir Tick)
+    bool ltDown; int ltDownAt, zoomTap;
     bool InMenu()
     {
         RECT r; if (GetClipCursor(out r) && r.r - r.l == 640 && r.b - r.t == 480) { pauseOpen = false; return true; }
@@ -273,7 +275,16 @@ class PadMapper
             Press("Action", (free & BTN_A) != 0);
             Press("LowerPosture", (free & BTN_B) != 0);
         }
-        Press("Zoom", g.bLeftTrigger > 60);
+        // LT : la commande Zoom du jeu est un interrupteur (un appui zoome, le suivant dezoome ; cran suivant sur les fusils de precision),
+        // et zoome le perso ne court plus. Appui bref (< 300 ms) = interrupteur, comme avant ; LT tenue = viser tant qu'on tient :
+        // au relachement on renvoie Zoom pour revenir a la vue normale.
+        bool lt = g.bLeftTrigger > 60;
+        if (lt && !ltDown) { ltDown = true; ltDownAt = Environment.TickCount; zoomTap = 3; }
+        else if (!lt && ltDown) { ltDown = false; if (Environment.TickCount - ltDownAt >= 300) zoomTap = -3; }
+        // envoi d'une pression breve (3 ticks enfonce), la seconde attend que la touche soit relachee
+        if (zoomTap > 0) { Press("Zoom", true); zoomTap--; }
+        else if (zoomTap < 0) { bool hz; held.TryGetValue("Zoom", out hz); if (hz) Press("Zoom", false); else { zoomTap = 3; } }
+        else Press("Zoom", false);
         Press("PeekLeft", (b & LB) != 0);
         Press("PeekRight", (b & RB) != 0);
         Press("RaisePosture", (free & BTN_Y) != 0);
@@ -293,6 +304,15 @@ class PadMapper
         double sx = Math.Max(-1, g.sThumbLX / 32767.0), sy = Math.Max(-1, g.sThumbLY / 32767.0);
         double mag = Math.Sqrt(sx * sx + sy * sy);
         double m = mag < 0.22 ? 0 : Math.Min(1, (mag - 0.22) / (0.90 - 0.22));
+        // A maintenu en partie : le jeu ouvre la roue d'action (portes : ouvrir, entrebailler, grenade…), qui se choisit
+        // a la souris. Le stick gauche pilote alors la souris au lieu du deplacement (le perso ne bouge pas pendant la roue).
+        bool wheel = !menu && (free & BTN_A) != 0;
+        if (wheel)
+        {
+            double wx = Stick(g.sThumbLX, 0.20), wy = Stick(g.sThumbLY, 0.20);
+            accX += wx * Sensitivity * 2.0; accY += -wy * Sensitivity * 2.0;
+            m = 0;
+        }
         bool moving = m > 0;
         double ux = moving ? sx / mag : 0, uy = moving ? sy / mag : 0; // direction seule
         const double sector = 0.38; // sin(22,5°) : 8 secteurs de 45°

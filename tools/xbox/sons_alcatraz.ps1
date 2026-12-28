@@ -24,3 +24,4 @@ foreach ($b in $banques) {
 $sp0 = "$jeu\sounds\MacArthur.SP0"; if (-not (Test-Path "$sp0.original-pc")) { Copy-Item $sp0 "$sp0.original-pc" }
 & "$x\sbtool\SbTool.exe" sp0add "$sp0.original-pc" $sp0 "$jeu\system\SNDDSound3DDLL_ret.dll" @banques
 "Banques dans $jeu\sounds\int, paquets dans $jeu\Mods\XboxCampaign\Sounds"
+if ((Test-Path "$jeu\sounds\frt") -and -not (Get-Item "$jeu\sounds\frt").LinkType) { "sounds\frt est un vrai dossier : relancer voix_equipe.ps1 pour y relier les nouvelles banques" }
