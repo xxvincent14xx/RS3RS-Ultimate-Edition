@@ -24,6 +24,8 @@ class XbMusic
     static int Main(string[] a)
     {
         if (a.Length < 7) { Console.WriteLine("XbMusic <xbox.SB2> <STREAM.SS2> <modele.SB0> <nom> <groupe hexa> <type de flux> <dossier>"); return 1; }
+        // 8e argument « prison » : banque du modele aux identifiants du groupe, flux du modele garde (musique de secours)
+        bool keep = a.Length > 7 && a[7] == "prison";
         string name = a[3]; int group = Convert.ToInt32(a[4], 16); int stype = int.Parse(a[5]); string outDir = a[6];
 
         // banque Xbox : ressource couches
@@ -35,6 +37,8 @@ class XbMusic
         int layers = I(x, xr + 0x20), soff = I(x, xr + 0x58), ssize = I(x, xr + 0x60), xtab = xox + I(x, xr + 0x0c);
         int rate = I(x, xtab), samples = I(x, xtab + 0x10);
         Console.WriteLine("Xbox : {0} couches, {1} Hz, {2} echantillons ({3:0.0} s), flux {4:X} +{5:X}, type {6}", layers, rate, samples, samples / (double)rate, soff, ssize, I(x, xtab + 8));
+
+        if (keep) { var bk = File.ReadAllBytes(a[2]); int k1 = I(bk, 4), k2 = I(bk, 0x0c), kp = 0x20; for (int e = 0; e < k1 + k2; e++) { int p = e < k1 ? kp + 0x5c * e : kp + 0x5c * k1 + 0x7c * (e - k1); W(bk, p, (I(bk, p) & 0xFFFF) | (group << 16)); } File.WriteAllBytes(Path.Combine(outDir, name + ".SB0"), bk); Console.WriteLine("{0}.SB0 : modele garde (secours), groupe {1:X4}", name, group); return 0; }
 
         // flux Xbox v4 -> v3
         var s = new byte[ssize];

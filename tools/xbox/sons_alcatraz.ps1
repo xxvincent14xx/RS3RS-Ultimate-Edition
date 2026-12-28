@@ -1,5 +1,5 @@
 param([string]$Iso = "$env:USERPROFILE\Downloads\Tom Clancy's Rainbow Six 3 (Germany) (En,Fr,De,Es,It)\Tom Clancy's Rainbow Six 3 (Germany) (En,Fr,De,Es,It).iso",
-      [string]$Langue = "fra", [switch]$Refaire)
+      [string]$Langue = "fra", [switch]$Refaire, [switch]$MusiqueXbox)
 # Sons Xbox d'Alcatraz pour le jeu PC (relancable ; -Refaire reconvertit les banques deja faites).
 # 1. extrait du disque Xbox les banques : voix Sounds/<langue>/X_Voices_*_M08.SB2 (localisees) et effets / voix des terroristes Sounds/*.SB2 ;
 # 2. SbTool build : banque PC (.SB0, version 0x0B, sons PCM internes decodes par vgmstream) -> ..\..\..\sounds\int (voix) ou ..\..\..\sounds (effets) ;
@@ -31,11 +31,12 @@ foreach ($b in $voix + $effets) {
 # groupe 01F3 ; paquet XbMusicAlcatraz.uax = Ambiences_Prison.uax aux identifiants du nouveau groupe.
 $mus = "$w\musique"; New-Item -ItemType Directory -Force $mus | Out-Null
 if (-not (Test-Path "$w\Sounds\STREAM.SS2")) { & "$x\..\..\Xbox\xiso-extract.ps1" -Iso $Iso -Out $w -Paths @('Sounds/STREAM.SS2', 'Sounds/Ambiences_Alcatraz.SB2') }
-& "$x\sbtool\XbMusic.exe" "$w\Sounds\Ambiences_Alcatraz.SB2" "$w\Sounds\STREAM.SS2" "$jeu\sounds\Ambiences_Prison.SB0" XbMusicAlcatraz 01F3 4 $mus
+& "$x\sbtool\XbMusic.exe" "$w\Sounds\Ambiences_Alcatraz.SB2" "$w\Sounds\STREAM.SS2" "$jeu\sounds\Ambiences_Prison.SB0" XbMusicAlcatraz 01F3 4 $mus $(if (-not $MusiqueXbox) { 'prison' })
+# -MusiqueXbox : flux Xbox (IMA en couches) ; fait planter le moteur PC au lancement de l'action (UDareAudioSubsystem::Update), d'ou la musique de Prison par defaut
 $u = [IO.File]::ReadAllBytes("$jeu\sounds\Ambiences_Prison.uax")
 foreach ($l in (& "$x\..\pkgtool\PkgTool.exe" exports "$jeu\sounds\Ambiences_Prison.uax")) { if ($l -match '^Sound \S+ off=(\d+)') { $p = [int]$Matches[1] + 4; $u[$p] = 0xF3; $u[$p + 1] = 0x01 } }
 [IO.File]::WriteAllBytes("$mus\XbMusicAlcatraz.uax", $u)
-Copy-Item "$mus\XbMusicAlcatraz.SB0", "$mus\XbMusicAlcatraz.SS0" "$jeu\sounds\" -Force
+Copy-Item "$mus\XbMusicAlcatraz.SB0" "$jeu\sounds\" -Force; if ($MusiqueXbox) { Copy-Item "$mus\XbMusicAlcatraz.SS0" "$jeu\sounds\" -Force }
 Copy-Item "$mus\XbMusicAlcatraz.uax" "$jeu\Mods\XboxCampaign\Sounds\" -Force
 
 $sp0 = "$jeu\sounds\MacArthur.SP0"; if (-not (Test-Path "$sp0.original-pc")) { Copy-Item $sp0 "$sp0.original-pc" }
